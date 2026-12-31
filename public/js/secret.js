@@ -9,7 +9,7 @@ const V3 = THREE.Vector3, SIDES = 44, CUT = 1.0;
 export class Secrets {
   constructor(scene, world) {
     this.world = world; this.paths = makePaths(); this.group = new THREE.Group(); scene.add(this.group); this.on = null; this.i = 0; world.uni.cave = { value: 0 };
-    world.secrets = this.paths.flatMap(p => [{ s: p.a + 16, side: p.side, secret: true }, { s: p.b - 16, side: p.side, secret: true }]); // tu extras-falls.js stawia zasłony z wody
+    world.secrets = this.paths.flatMap(p => [{ s: p.a - 16, side: p.side, secret: true }, { s: p.b + 16, side: p.side, secret: true }]); // tu extras-falls.js stawia zasłony z wody
     this.mat = this.material(); this.paths.forEach((p, k) => this.build(p, k)); this.openings();
   }
 
