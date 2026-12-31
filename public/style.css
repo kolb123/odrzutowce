@@ -43,7 +43,7 @@ fieldset{border:0;margin:0;padding:0}legend{margin-bottom:6px}
 #board li.me{background:rgba(20,15,12,.84);font-weight:600}#board i{height:16px;border-radius:2px;background:var(--c)}#board span:nth-of-type(1){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #map{position:absolute;left:20px;bottom:18px;width:190px;height:190px}
 #gauge{position:absolute;left:50%;bottom:24px;transform:translateX(-50%);width:330px;text-align:center}
-#spd b{font-size:78px}#spd span{font:600 22px var(--head);margin-left:8px}
+#spd{white-space:nowrap}#spd b{font-size:78px}#spd span{font:600 22px var(--head);margin-left:8px}
 #mach{font:600 15px Saira,sans-serif;font-style:normal;margin-left:10px;opacity:.85}#mach.on{color:var(--hot);opacity:1}
 #fuel{height:10px;border-radius:3px;margin-top:8px;background:rgba(20,15,12,.6);overflow:hidden;box-shadow:0 0 0 1px rgba(255,245,225,.35)}#fuel i{display:block;height:100%;width:100%;transform-origin:0 50%;background:var(--hot)}#fuel.low i{background:var(--red)}
 #sub{display:flex;justify-content:space-between;font-size:15px;margin-top:5px}#abt.on{color:var(--hot)}#gee.hi{color:#ffb39f}
@@ -54,6 +54,7 @@ fieldset{border:0;margin:0;padding:0}legend{margin-bottom:6px}
 #tags span{position:absolute;left:0;top:0;white-space:nowrap;font-size:14px;font-weight:600;padding:1px 7px;border-radius:4px;background:rgba(20,15,12,.55);border-bottom:3px solid var(--c)}
 #note{position:absolute;left:50%;top:25%;transform:translateX(-50%);font:800 34px/1.1 var(--head);text-align:center;opacity:0;transition:opacity .25s}#note.on{opacity:1}
 #warn{position:absolute;left:50%;top:35%;transform:translateX(-50%);padding:8px 18px;border-radius:6px;background:var(--red);color:#fff;text-shadow:none;font:800 26px/1.1 var(--head);white-space:nowrap}#warn:empty{display:none}
+#turn{position:absolute;top:44%;font:800 30px/1 var(--head);color:var(--hot);white-space:nowrap}#turn.r{right:22%}#turn.l{left:22%}
 #count{position:absolute;left:50%;top:40%;transform:translate(-50%,-50%);font:900 170px/1 var(--head)}#count.go{color:var(--hot)}
 #lobby{position:absolute;right:24px;bottom:24px;width:270px;padding:14px;border-radius:10px;background:var(--panel);text-shadow:none;pointer-events:auto;display:grid;gap:10px}
 .cfg{display:grid;grid-template-columns:1fr 70px;gap:6px 10px;align-items:center}.cfg select{height:36px}#go kbd{border-color:rgba(22,28,2,.4);background:rgba(22,28,2,.1);margin-left:6px}

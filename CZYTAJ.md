@@ -18,6 +18,7 @@ Potrzebny jest Python 3.10+ i internet (silnik Three.js oraz czcionki wczytują 
 - Cztery maszyny do wyboru w menu: Jastrząb, Husarz, Wicher i Grom. Różnią się lekko prędkością, zwrotnością i przyspieszeniem.
 - Hamulec zacieśnia zakręt. Lekkie otarcie o skałę wybacza, mocne uderzenie rozbija maszynę; ujęcie katastrofy pominiesz spacją.
 - Rzeka: lecąc tuż nad nią, ślizgasz się po tafli. Przytrzymaj `S`, żeby zanurkować, i `W`, żeby wyskoczyć. Pod wodą lecisz dużo wolniej, ale są tam kanistry paliwa; z góry zdradza je słup światła.
+- `T` czat, `1`–`4` reakcje, `Tab` rekordy trasy. Rekordy zapisują się w pliku `rekordy.json` obok serwera.
 - `Z` beczka, `F` kolorowy dym, `X` katapulta ze spadochronem.
 - Popisy (ślizg, nurek, bramki, lot przy skałach, beczki) dają punkty stylu. Im więcej różnych w jednej serii, tym wyższy mnożnik i więcej paliwa.
 - Nie wylatuj ponad krawędź kanionu: po 4,5 s maszyna wraca na trasę.

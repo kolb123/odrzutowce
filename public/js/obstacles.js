@@ -173,6 +173,11 @@ export class Course {
     const box = (A, r) => A.map((_, i) => { let q = 0; for (let k = -r; k <= r; k++) q += A[(i + k + m) % m]; return q / (2 * r + 1); }); for (let k = 0; k < 3; k++) { U = box(U, 6); Y = box(Y, 6); } const q = new THREE.Vector3(), low = Y.map((y, i) => { let m = 15; for (const e of [-14, 0, 14]) { place(i * h, U[i] + e, 0, q); m = Math.max(m, this.w.height(q.x, q.z) + 12.5); } return m; }); Y = box(Y.map((y, i) => { let m = y; for (let k = -4; k <= 4; k++) m = Math.max(m, low[(i + k + MM) % MM]); return m; }), 4);
     this.lineAt = (s, o) => { const q = T.wrap(s) / h, i = Math.floor(q) % m, j = (i + 1) % m, f = q - Math.floor(q); o.u = U[i] + (U[j] - U[i]) * f; o.y = Y[i] + (Y[j] - Y[i]) * f; return o; };
   }
+  /** Najostrzejszy skręt optymalnej linii w zakresie [s + a, s + b]: krzywizna ze znakiem (+ w prawo). */
+  bend(s, a, b) {
+    if (!this.bends) { const n = Math.round(T.L / 15), o = {}, P = Array.from({ length: n }, (_, i) => { this.lineAt(i * T.L / n, o); return place(i * T.L / n, o.u, 0); }); this.bends = Float32Array.from(P, (p, i) => { const q = P[(i - 3 + n) % n], r = P[(i + 3) % n], ax = p.x - q.x, az = p.z - q.z, bx = r.x - p.x, bz = r.z - p.z; return Math.atan2(ax * bz - az * bx, ax * bx + az * bz) / ((Math.hypot(ax, az) + Math.hypot(bx, bz)) / 2); }); }
+    const n = this.bends.length, h = T.L / n; let m = 0; for (let d = a; d <= b; d += h) { const k = this.bends[Math.floor(T.wrap(s + d) / h) % n]; if (Math.abs(k) > Math.abs(m)) m = k; } return m;
+  }
   safeS(s) { // bezpieczne miejsce odrodzenia przed s
     for (let k = 0; k < 60; k++, s -= 30) { const w = T.wrap(s); if (!this.items.some(q => [0, T.L, -T.L].some(o => w + o > q.a - 260 && w + o < q.b + 25)) && !SPUR_NEAR(w)) return w; } return T.wrap(s);
   }
