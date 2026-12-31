@@ -13,10 +13,10 @@ export const HIT = {
 /** Popisy ciągłe: punkty na sekundę. */
 export const FLOW = { back: ['Lot na plecach', 140], edge: ['Na żyletkę', 90], heavy: ['Potężne przeciążenie', 80], mach: ['Ponad dźwiękiem', 60], draft: ['W strumieniu', 70], wing: ['Skrzydło w skrzydło', 110] };
 const STREAK = { 5: 250, 10: 600, 15: 1000, 20: 1500 }, PLACE = [0, 3000, 1800, 1000], CSS = `
-#tricks{position:absolute;left:28px;top:252px;margin:0;padding:0;list-style:none;font:600 16px/1.3 Saira,sans-serif;white-space:nowrap}
+#tricks{position:absolute;left:28px;top:274px;margin:0;padding:0;list-style:none;font:600 16px/1.3 Saira,sans-serif;white-space:nowrap}
 #tricks li{animation:trick 1.9s ease-out forwards}#tricks b{color:var(--hot);font:800 20px/1 var(--head)!important;margin-right:7px}
 @keyframes trick{0%{opacity:0;transform:translateX(-14px)}12%{opacity:1;transform:none}75%{opacity:1}100%{opacity:0}}
-@media(max-width:900px),(max-height:640px){#tricks{left:16px;top:226px;font-size:14px}}@media(prefers-reduced-motion:reduce){#tricks li{animation-timing-function:step-end}}`;
+@media(max-width:900px),(max-height:640px){#tricks{left:16px;top:262px;font-size:14px}}@media(prefers-reduced-motion:reduce){#tricks li{animation-timing-function:step-end}}`;
 const F = new THREE.Vector3(), Q = new THREE.Vector3();
 
 export function create(ctx) {
