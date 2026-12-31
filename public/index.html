@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kanion 900</title>
+<meta name="assets" content="__V__">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%2314100e'/><path d='M16 3l3 12 10 6v3l-10-2-1 5 3 2H11l3-2-1-5-10 2v-3l10-6z' fill='%23d8ff3e'/></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira+Condensed:wght@600;800;900&family=Saira:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"}}</script>
+</head>
+<body>
+<canvas id="view" tabindex="-1" aria-label="Widok gry"></canvas>
+
+<div id="hud" hidden>
+  <div id="pos"><b id="place">1</b><span id="of">/ 1</span><small id="lap">Okrążenie 1 / 2</small></div>
+  <div id="clock"><b id="time">0:00,00</b><small id="bestlap"></small></div>
+  <ol id="board"></ol>
+  <canvas id="map" width="380" height="380"></canvas>
+  <div id="gauge">
+    <div id="spd"><b id="speed">0</b><span>km/h</span></div>
+    <div id="fuel"><i></i></div>
+    <div id="sub"><span id="alt"></span><span id="gee"></span><span id="abt">Dopalacz</span></div>
+  </div>
+  <div id="fpm"></div><div id="stick" hidden></div>
+  <div id="gate"><i></i><span></span></div>
+  <div id="tags"></div>
+  <div id="note" role="status"></div>
+  <div id="warn" role="alert"></div>
+  <div id="count"></div>
+  <div id="lobby">
+    <strong id="lstate"></strong>
+    <div class="cfg"><label for="laps">Okrążenia</label><select id="laps"><option>1</option><option>2</option><option>3</option><option>5</option></select>
+    <label for="bots">Boty</label><select id="bots"><option>0</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>7</option></select></div>
+    <button id="go">Start wyścigu <kbd>Enter</kbd></button>
+  </div>
+  <section id="results" hidden><h2>Wyniki</h2><table><thead><tr><th>#</th><th>Pilot</th><th>Czas</th><th>Najlepsze okr.</th></tr></thead><tbody></tbody></table><p id="next"></p></section>
+</div>
+
+<main id="menu">
+  <header><h1>Kanion 900</h1><p>Wyścigi odrzutowców tuż nad dnem kanionu.</p></header>
+  <form id="form">
+    <div class="row"><label for="name">Twój pseudonim</label><input id="name" maxlength="16" autocomplete="off" spellcheck="false" placeholder="Pilot"></div>
+    <fieldset><legend>Kolor maszyny</legend><div id="colors"></div></fieldset>
+    <div class="two">
+      <div class="row"><label for="ctl">Sterowanie</label><select id="ctl"><option value="keys">Klawiatura</option><option value="mouse">Mysz</option></select></div>
+      <div class="row"><label for="qual">Grafika</label><select id="qual"><option value="auto">Automatyczna</option><option value="0">Niska</option><option value="1">Średnia</option><option value="2">Wysoka</option></select></div>
+    </div>
+    <label class="chk"><input type="checkbox" id="assist" checked><span>Asysta lotu <small>maszyna sama się przechyla i wyrównuje</small></span></label>
+    <label class="chk"><input type="checkbox" id="invert"><span>Odwrócony pion <small>W i ruch myszy w górę opuszczają dziób</small></span></label>
+    <button id="fly" type="submit" disabled><span id="flytext">Wczytuję</span><i id="bar"></i></button>
+    <p id="online"></p>
+  </form>
+  <dl id="keys">
+    <div><dt><kbd>A</kbd><kbd>D</kbd></dt><dd>skręt</dd></div><div><dt><kbd>W</kbd><kbd>S</kbd></dt><dd>w górę, w dół</dd></div>
+    <div><dt><kbd>Shift</kbd></dt><dd>dopalacz</dd></div><div><dt><kbd>Spacja</kbd></dt><dd>hamulec</dd></div>
+    <div><dt><kbd>C</kbd></dt><dd>kamera</dd></div><div><dt><kbd>V</kbd></dt><dd>spojrzenie w tył</dd></div>
+    <div><dt><kbd>R</kbd></dt><dd>powrót na trasę</dd></div><div><dt><kbd>Q</kbd><kbd>E</kbd></dt><dd>ślizg</dd></div>
+    <div><dt><kbd>M</kbd></dt><dd>dźwięk</dd></div><div><dt><kbd>Esc</kbd></dt><dd>menu</dd></div>
+  </dl>
+</main>
+<noscript>Gra wymaga włączonego JavaScriptu.</noscript>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
