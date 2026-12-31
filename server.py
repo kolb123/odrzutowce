@@ -5,7 +5,7 @@
     python server.py --online   -> tworzy publiczny link przez cloudflared (dla znajomych z internetu)
     python server.py --port 9000
 """
-import argparse, asyncio, base64, hashlib, json, math, mimetypes, os, random, re, shutil, struct, subprocess, sys, time
+import argparse, asyncio, base64, hashlib, json, math, mimetypes, os, random, re, shutil, struct, subprocess, sys, time, unicodedata
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
@@ -17,6 +17,10 @@ COUNTDOWN = 6.0        # s od wciśnięcia startu do zielonego światła
 FINISH_GRACE = 60.0    # s na dolecenie po pierwszym na mecie
 RESULTS = 14.0
 RACE_LIMIT = 900.0
+CHAT_LEN = 120
+MIN_LAP = 43.0         # s; tor ma 18,3 km, więc szybciej się nie da nawet na samym dopalaczu
+LAP_ROAD = 16000.0     # m, które maszyna musi naprawdę przelecieć, żeby okrążenie trafiło do rekordów
+RECORDS = Path(__file__).parent / "rekordy.json"
 mimetypes.add_type("text/javascript", ".js")
 mimetypes.add_type("model/gltf-binary", ".glb")
 
@@ -26,6 +30,97 @@ now = lambda: time.monotonic()
 def asset_version():
     """Skrót stanu katalogu assets: zmiana pliku zmienia adresy, więc kopie w pamięci podręcznej są zawsze aktualne."""
     return hashlib.sha1(repr(sorted((f.name, f.stat().st_size, f.stat().st_mtime_ns) for f in (ROOT / "assets").rglob("*") if f.is_file())).encode()).hexdigest()[:10]
+
+
+def clean(text, limit):
+    """Cudzy tekst: bez znaków sterujących, niewidocznych i odwracających kierunek, najwyżej 2 znaki łączące z rzędu."""
+    out, marks = [], 0
+    for ch in unicodedata.normalize("NFC", str(text)[:limit * 4]):
+        cat = unicodedata.category(ch)
+        if ch.isspace() or ch in "\u115f\u1160\u2800\u3164\uffa0": ch = " "
+        elif cat in ("Cc", "Cf", "Cs", "Co", "Zl", "Zp"): continue
+        marks = marks + 1 if cat in ("Mn", "Me") else 0
+        if marks <= 2: out.append(ch)
+    return " ".join("".join(out).split())[:limit].strip()
+
+
+def number(x):
+    return isinstance(x, (int, float)) and not isinstance(x, bool) and abs(x) < 1e7 and math.isfinite(x)
+
+
+class Bucket:
+    """Limit częstotliwości: `size` naraz, potem jedna sztuka co `every` sekund."""
+    def __init__(self, size, every): self.size, self.every, self.left, self.at = size, every, float(size), now()
+    def take(self):
+        t = now(); self.left = min(self.size, self.left + (t - self.at) / self.every); self.at = t
+        if self.left < 1: return False
+        self.left -= 1; return True
+
+
+class Records:
+    """10 najlepszych okrążeń i wyścigów (osobno dla każdej długości), po jednym wyniku na pseudonim."""
+    RACES = ("1", "2", "3", "5")
+
+    def __init__(self, path):
+        self.path, self.dirty, self.locked, self.warned = Path(path), False, False, False
+        self.laps, self.races = [], {k: [] for k in self.RACES}
+        try: raw = json.loads(self.path.read_text("utf-8"))
+        except FileNotFoundError: return
+        except (ValueError, RecursionError):          # uszkodzony plik odkładamy na bok, nie kasujemy
+            bad = self.path.with_name(self.path.stem + "-uszkodzone.json")
+            try: os.replace(self.path, bad); print(f"Plik rekordów był uszkodzony. Kopia: {bad.name}. Zaczynam nową tabelę.", flush=True)
+            except OSError: self.locked = True
+            return
+        except OSError as e:                           # nie da się odczytać: nie nadpisujemy
+            self.locked = True; print(f"Nie mogę odczytać rekordów ({e}). Nowe nie będą zapisywane.", flush=True); return
+        if not isinstance(raw, dict): return
+        races = raw.get("races") if isinstance(raw.get("races"), dict) else {}
+        self.laps = self.tidy(raw.get("laps"), MIN_LAP)
+        for k in self.RACES: self.races[k] = self.tidy(races.get(k), MIN_LAP * int(k))
+
+    @staticmethod
+    def tidy(rows, least):
+        """Tylko poprawne wpisy; plik mógł ktoś zmienić ręcznie."""
+        best = {}
+        for r in rows if isinstance(rows, list) else []:
+            if not isinstance(r, dict) or not number(r.get("time")) or r["time"] < least: continue
+            name = clean(r.get("name", ""), 16); jet = r.get("jet")
+            row = {"name": name or "Pilot", "time": round(float(r["time"]), 3), "jet": jet % 4 if isinstance(jet, int) else 0, "date": clean(r.get("date", ""), 10)}
+            key = row["name"].casefold()
+            if key not in best or row["time"] < best[key]["time"]: best[key] = row
+        return sorted(best.values(), key=lambda r: r["time"])[:10]
+
+    def add(self, kind, p, value):
+        """kind: "lap" albo liczba okrążeń wyścigu. Zwraca miejsce 1–10 albo None."""
+        rows = self.laps if kind == "lap" else self.races[kind]
+        row = {"name": p.name, "time": round(float(value), 3), "jet": p.jet, "date": time.strftime("%Y-%m-%d")}
+        new = self.tidy(rows + [row], MIN_LAP if kind == "lap" else MIN_LAP * int(kind))
+        place = next((i for i, r in enumerate(new, 1) if r["name"].casefold() == p.name.casefold() and r["time"] == row["time"]), None)
+        if place is None or new == rows: return None
+        if kind == "lap": self.laps = new
+        else: self.races[kind] = new
+        self.dirty = True; return place
+
+    def view(self): return {"t": "rec", "laps": self.laps, "races": self.races}
+
+    def write(self, text):
+        """Zapis atomowy: najpierw plik tymczasowy, potem podmiana, więc nigdy nie zostaje pół pliku."""
+        tmp = self.path.with_name(self.path.name + ".tmp")
+        with open(tmp, "w", encoding="utf-8") as f: f.write(text); f.flush(); os.fsync(f.fileno())
+        os.replace(tmp, self.path)
+
+    def save(self):
+        if not self.dirty or self.locked: return
+        self.dirty = False
+        try: self.write(json.dumps({"laps": self.laps, "races": self.races}, ensure_ascii=False, indent=1))
+        except OSError as e:
+            self.dirty = True
+            if not self.warned: self.warned = True; print(f"Nie mogę zapisać rekordów ({e}). Spróbuję ponownie.", flush=True)
+
+    async def keeper(self):
+        while True:
+            await asyncio.sleep(1)
+            if self.dirty and not self.locked: await asyncio.to_thread(self.save)
 
 
 class Socket:
@@ -73,6 +168,17 @@ class Player:
         self.name, self.color, self.num, self.jet = "Pilot", 0, 1, 0
         self.state, self.fresh = None, False
         self.racing, self.time, self.best = False, None, None
+        # droga liczona z nadsyłanych pozycji, do sprawdzania rekordów
+        self.road, self.spare, self.moved = 0.0, 0.0, now()
+        self.lap_road, self.lap_at, self.race_road = 0.0, now(), 0.0
+        self.talk, self.react, self.ask = Bucket(5, 1.6), Bucket(4, .9), Bucket(4, 2)
+
+    def move(self, d):
+        """Dolicza przelecianą drogę, ale nie szybciej niż 460 m/s: przeskoki się nie liczą."""
+        t = now(); self.spare = min(2000.0, self.spare + 460 * (t - self.moved)); self.moved = t
+        if self.state:
+            step = min(self.spare, math.dist(self.state[:3], d[:3])); self.spare -= step; self.road += step
+        self.state, self.fresh = d, True
 
     def info(self):
         return {"id": self.id, "name": self.name, "color": self.color, "num": self.num, "jet": self.jet,
@@ -82,6 +188,7 @@ class Player:
 class Game:
     def __init__(self):
         self.players, self.next_id = {}, 1
+        self.records, self.stale = None, False    # stale = stan pokoju zmienił się i trzeba go rozesłać
         self.phase = "free"          # free -> count -> race -> results -> free
         self.start_at = self.end_at = 0.0
         self.laps, self.bots, self.seed = 2, 3, 1
@@ -101,7 +208,7 @@ class Game:
         self.seed = random.randrange(1, 1 << 30)
         self.grid = list(self.players)
         random.shuffle(self.grid)
-        for p in self.players.values(): p.racing, p.time, p.best = True, None, None
+        for p in self.players.values(): p.racing, p.time, p.best, p.race_road = True, None, None, p.road
         self.cast(self.room())
 
     def results(self):
@@ -124,21 +231,18 @@ class Game:
         t = m.get("t")
         if t == "s":
             d = m.get("d")
-            if isinstance(d, list) and len(d) == 16 and all(
-                    isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x) and abs(x) < 1e7 for x in d):
-                p.state, p.fresh = d, True
+            if isinstance(d, list) and len(d) == 16 and all(number(x) for x in d): p.move(d)
         elif t == "ping":
             p.sock.send({"t": "pong", "c": m.get("c") if isinstance(m.get("c"), (int, float)) else 0, "s": now()})
         elif t == "hello":
-            name = re.sub(r"[\x00-\x1f\x7f-\x9f\u200b-\u200f\u2028-\u202e\u2066-\u2069]", "", str(m.get("name", "")))
-            p.name = name.strip()[:16] or f"Pilot {p.id}"
+            p.name = clean(m.get("name", ""), 16) or f"Pilot {p.id}"
             p.color = int(m["color"]) % 8 if isinstance(m.get("color"), int) else 0
             p.jet = int(m["jet"]) % 4 if isinstance(m.get("jet"), int) else 0
-            self.cast(self.room())
+            self.stale = True
         elif t == "cfg" and self.phase == "free":
             if m.get("laps") in (1, 2, 3, 5): self.laps = m["laps"]
             if m.get("bots") in range(0, 8): self.bots = int(m["bots"])
-            self.cast(self.room())
+            self.stale = True
         elif t == "start" and self.phase == "free":
             self.begin()
         elif t == "fin" and self.phase == "race" and p.racing and p.time is None:
@@ -149,7 +253,29 @@ class Game:
                 p.best = round(float(b), 3) if isinstance(b, (int, float)) and 0 < b < 1e4 else None
                 if not self.end_at: self.end_at = now() + FINISH_GRACE
                 self.cast(self.room())
+                if v > real - 4 and p.road - p.race_road > LAP_ROAD * self.laps: self.record(str(self.laps), p, v)
                 self.check_done()
+        elif t == "lap":
+            v, spent = m.get("time"), now() - p.lap_at
+            if number(v) and v >= MIN_LAP:
+                fair = spent > v - 2 and p.road - p.lap_road > LAP_ROAD   # tyle czasu i drogi naprawdę minęło
+                p.lap_at, p.lap_road = now(), p.road
+                if fair: self.record("lap", p, v)
+        elif t == "chat" and isinstance(m.get("text"), str):
+            text = clean(m["text"], CHAT_LEN)
+            if not text: return
+            if not p.talk.take(): p.sock.send({"t": "slow"}); return
+            self.cast({"t": "chat", "id": p.id, "name": p.name, "color": p.color, "text": text})
+        elif t == "react" and m.get("k") in (0, 1, 2, 3) and p.react.take():
+            self.cast({"t": "react", "id": p.id, "name": p.name, "color": p.color, "k": int(m["k"])})
+        elif t == "rec" and self.records and p.ask.take():
+            p.sock.send(self.records.view())
+
+    def record(self, kind, p, value):
+        place = self.records.add(kind, p, value) if self.records else None
+        if place:
+            self.cast({"t": "best", "id": p.id, "name": p.name, "kind": kind, "time": round(float(value), 3), "place": place})
+            self.cast(self.records.view())
 
     async def loop(self):
         while True:
@@ -161,6 +287,7 @@ class Game:
                 self.results()
             elif self.phase == "results" and t > self.end_at:
                 self.to_free()
+            if self.stale: self.stale = False; self.cast(self.room())   # najwyżej raz na takt, nawet gdy ktoś zasypuje serwer
             snap = {}
             for p in self.players.values():
                 if p.fresh: snap[p.id] = p.state; p.fresh = False
@@ -184,11 +311,13 @@ async def play(reader, writer, key):
     game.players[p.id] = p
     sock.send({"t": "welcome", "id": p.id, "now": now()})
     game.cast(game.room())
+    if game.records: sock.send(game.records.view())
     try:
         while (text := await sock.recv()) is not None:
-            try: m = json.loads(text)
-            except ValueError: continue
-            if isinstance(m, dict): game.handle(p, m)
+            try:
+                m = json.loads(text)
+                if isinstance(m, dict): game.handle(p, m)
+            except (ValueError, TypeError, OverflowError, RecursionError): continue   # złe dane nie zrywają gry
     finally:
         sock.closed = True
         game.players.pop(p.id, None)
@@ -275,13 +404,17 @@ async def main():
     a.add_argument("--port", type=int, default=8080)
     a.add_argument("--lan", action="store_true", help="wpuść graczy z tej samej sieci")
     a.add_argument("--online", action="store_true", help="utwórz publiczny link (cloudflared)")
+    a.add_argument("--rekordy", type=Path, default=RECORDS, help="plik z rekordami")
     a = a.parse_args()
     try: srv = await asyncio.start_server(client, "0.0.0.0" if a.lan else "127.0.0.1", a.port)
     except OSError:
         print(f"Port {a.port} jest zajęty. Gra pewnie już działa w innym oknie: zamknij je i spróbuj ponownie."); return
+    game.records = Records(a.rekordy)
     print(f"Gra działa: http://localhost:{a.port}   (Ctrl+C kończy)", flush=True)
-    async with srv:
-        await asyncio.gather(srv.serve_forever(), game.loop(), *([tunnel(a.port)] if a.online else []))
+    try:
+        async with srv:
+            await asyncio.gather(srv.serve_forever(), game.loop(), game.records.keeper(), *([tunnel(a.port)] if a.online else []))
+    finally: game.records.save()
 
 if __name__ == "__main__":
     sys.stdout.reconfigure(encoding="utf-8")
