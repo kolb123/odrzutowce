@@ -14,7 +14,11 @@ export class Fx {
       void main(){ q = position.xy; vC = ic; vS = is; vR = ip.w; vec4 c = viewMatrix * vec4(ip.xyz, 1.); vec2 o; if (iv.w > 0.) { vec3 e = mat3(viewMatrix) * iv.xyz; float l = length(e.xy); vec2 d = l > .01 ? e.xy / l : vec2(1., 0.); o = d * q.x * (ip.w + l * iv.w) + vec2(-d.y, d.x) * q.y * ip.w; } else { float s = sin(is.x), k = cos(is.x); o = mat2(k, s, -s, k) * q * ip.w; }
         c.xy += o; vW = ip.xyz + transpose(mat3(viewMatrix)) * vec3(o, 0.); vL = mat3(viewMatrix) * vec3(${SUN.x.toFixed(4)}, ${SUN.y.toFixed(4)}, ${SUN.z.toFixed(4)}); gl_Position = projectionMatrix * c; }`,
       fragmentShader: `uniform sampler2D tNoise, tMap; varying vec2 q; varying vec4 vC, vS; varying vec3 vW, vL; varying float vR; // vS: obrót, ziarno, wiek 0..1, rodzaj (0 dym, 1 ogień, 2 iskra)
-      void main(){ float r = dot(q, q); if (r > 1.) discard; if (vS.w > 1.5) { float a = exp(-r * 4.5) * vC.a; gl_FragColor = vec4(vC.rgb * a, 0.); return; }
+      void main(){ float r = dot(q, q); if (r > 1.) discard;
+        if (vS.w > 2.5) { // woda: drobne, postrzępione płachty i mgiełka
+          vec2 u = q * vec2(.42, .30) + vS.y * vec2(5.1, 9.7); float n = texture2D(tNoise, u).a * .55 + texture2D(tNoise, u * 2.3 + vS.z * .12).g * .45, den = (1. - r) * (.05 + 1.75 * n); vec4 m = texture2D(tMap, (vW.xz + 4096.) / 8192.);
+          float a = (smoothstep(.40 + vS.z * .30, .74 + vS.z * .30, den) * .95 + smoothstep(.05, .9, den) * .16) * vC.a, lit = smoothstep(m.r - 5., m.r + 6., vW.y); a *= .66; gl_FragColor = vec4(vC.rgb * (.24 + .60 * lit * (.55 + .7 * n)) * a, a * .94); return; }
+        if (vS.w > 1.5) { float a = exp(-r * 4.5) * vC.a; gl_FragColor = vec4(vC.rgb * a, 0.); return; }
         vec2 u = q * .17 + vS.y * vec2(7.3, 3.7); float n = texture2D(tNoise, u + vS.z * .05).r * .62 + texture2D(tNoise, u * 2.7 - vS.z * .09).r * .38; float den = (1. - r) * (.35 + 1.5 * n); vec4 m = texture2D(tMap, (vW.xz + ${HALF}.) / ${SIZE}.);
         float a = smoothstep(.22 + vS.z * .38, .78 + vS.z * .22, den) * vC.a * smoothstep(0., vR * .38 + .2, vW.y - m.b);
         if (vS.w > .5) { float h = clamp(den * 1.25 - vS.z * .85, 0., 1.); vec3 c = mix(vec3(.42, .045, .006), vec3(1.25, .46, .09), smoothstep(.2, .65, h)); c = mix(c, vec3(2.3, 1.45, .55), smoothstep(.68, .98, h)); gl_FragColor = vec4(c * vC.rgb * a * smoothstep(.02, .3, h + .12), a * .55); return; }
@@ -42,11 +46,11 @@ const W = [1, 1, 1], SOOT = [.135, .122, .112], SAND = [.62, .44, .30], FOAM = [
 export class Wrecks {
   constructor(scene, world, course, factory, fx, snd) { Object.assign(this, { scene, world, course, F: factory, fx, snd }); this.list = []; this.scorch = []; const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d'); for (let i = 0; i < 160; i++) { const a = Math.random() * 6.3, d = Math.random() ** .6 * 44, r = 6 + Math.random() * 16, X = 64 + Math.cos(a) * d, Y = 64 + Math.sin(a) * d, g = x.createRadialGradient(X, Y, 0, X, Y, r); g.addColorStop(0, 'rgba(8,6,5,.22)'); g.addColorStop(1, 'rgba(8,6,5,0)'); x.fillStyle = g; x.fillRect(0, 0, 128, 128); } this.soot = new THREE.CanvasTexture(c); this.plate = new THREE.BufferGeometry(); this.plate.setAttribute('position', new THREE.Float32BufferAttribute([-.5, 0, -.3, .4, .08, -.42, .5, -.05, .3, -.35, .04, .45, 0, .16, 0], 3)); this.plate.setIndex([0, 4, 1, 1, 4, 2, 2, 4, 3, 3, 4, 0]); this.plate.computeVertexNormals(); this.plateMat = world.patch(new THREE.MeshStandardMaterial({ color: 0x3a3c3e, metalness: .7, roughness: .5, side: THREE.DoubleSide })); }
   /** hit: 'L' | 'R' gdy zahaczyło skrzydło (maszyna traci je i koziołkuje), inaczej natychmiastowy rozpad. */
-  spawn(jet, pos, q, vel, { hit = null, normal = null, own = false, vol = 1 } = {}) {
+  spawn(jet, pos, q, vel, { hit = null, normal = null, own = false, vol = 1, coast = false } = {}) {
     while (this.list.length > 3) this.remove(this.list[0]); const T = jet.T, mat = this.F.hullMaterial(T, { value: jet.accent.value.clone() }, true), g = new THREE.Group(); this.scene.add(g);
-    const w = { g, mat, own, vol, t: 0, broken: false, pos: pos.clone(), vel: vel.clone(), q: q.clone(), focus: pos.clone(), hit, parts: [], roll: hit === 'L' ? -1 : 1, sm: 0 };
+    const w = { g, mat, own, vol, coast, t: 0, broken: false, pos: pos.clone(), vel: vel.clone(), q: q.clone(), focus: pos.clone(), hit, parts: [], roll: hit === 'L' ? -1 : 1, sm: 0 };
     for (const c of T.chunks) { const m = new THREE.Mesh(c.geo, mat); m.castShadow = true; g.add(m); w.parts.push({ m, c, p: new V3(), v: new V3(), w: new V3(), free: false, rest: 0, r: c.r, smoke: 0, hits: 0 }); }
-    this.pose(w); if (hit) { for (const s of w.parts) if (s.c.tag === 'wing' + hit || s.c.tag === 'tip' + hit) this.release(w, s, 1); this.fx.boom(this.at(w, w.roll * T.meta.half * .5), vel, .35); this.fx.sparks(pos, vel, 40); this.snd.crash?.(.6 * vol); } else this.breakUp(w, normal); this.list.push(w); return w;
+    this.pose(w); if (coast) { /* pusta maszyna leci dalej bez pilota */ } else if (hit) { for (const s of w.parts) if (s.c.tag === 'wing' + hit || s.c.tag === 'tip' + hit) this.release(w, s, 1); this.fx.boom(this.at(w, w.roll * T.meta.half * .5), vel, .35); this.fx.sparks(pos, vel, 40); this.snd.crash?.(.6 * vol); } else this.breakUp(w, normal); this.list.push(w); return w;
   }
   at(w, x) { return new V3(x, 0, 1).applyQuaternion(w.q).add(w.pos); }
   pose(w) { for (const s of w.parts) if (!s.free) { s.p.copy(s.c.c).applyQuaternion(w.q).add(w.pos); s.m.position.copy(s.p); s.m.quaternion.copy(w.q); } }
@@ -60,8 +64,8 @@ export class Wrecks {
   step(w, dt) {
     w.t += dt; w.mat.userData.burn.value = Math.min(1, w.t * .5); w.sm += dt;
     if (!w.broken) { // jeszcze w jednym kawałku, bez skrzydła: beczka, spadek, ogień
-      w.vel.y -= 13 * dt; w.vel.multiplyScalar(1 - .22 * dt); Q.setFromAxisAngle(A.set(0, 0, -1), w.roll * (3 + w.t * 7) * dt); w.q.multiply(Q); Q.setFromAxisAngle(A.set(1, 0, 0), -.5 * dt); w.q.multiply(Q); w.pos.addScaledVector(w.vel, dt); this.pose(w); if (w.sm > .012) { w.sm = 0; this.fx.smoke(this.at(w, w.roll * 1.6), w.vel, 1.5); }
-      const h = this.world.height(w.pos.x, w.pos.z), pr = w.tr ??= {}; this.trackHit(w, pr); if (w.pos.y < Math.max(h, 0) + 1.2 || pr.hit || w.t > 1.5) { if (w.pos.y < h + 1.2) { w.pos.y = Math.max(h, 0) + 1.2; this.pose(w); this.breakUp(w, this.world.normal(w.pos.x, w.pos.z, new V3())); } else this.breakUp(w, null); } }
+      w.vel.y -= (w.coast ? 5 + w.t * 3 : 13) * dt; w.vel.multiplyScalar(1 - .22 * dt); Q.setFromAxisAngle(A.set(0, 0, -1), w.roll * (w.coast ? .25 + w.t * .5 : 3 + w.t * 7) * dt); w.q.multiply(Q); Q.setFromAxisAngle(A.set(1, 0, 0), -.5 * dt); w.q.multiply(Q); w.pos.addScaledVector(w.vel, dt); this.pose(w); if (w.sm > .012 && !w.coast) { w.sm = 0; this.fx.smoke(this.at(w, w.roll * 1.6), w.vel, 1.5); }
+      const h = this.world.height(w.pos.x, w.pos.z), pr = w.tr ??= {}; this.trackHit(w, pr); if (w.pos.y < Math.max(h, 0) + 1.2 || pr.hit || w.t > (w.coast ? 7 : 1.5)) { if (w.pos.y < h + 1.2) { w.pos.y = Math.max(h, 0) + 1.2; this.pose(w); this.breakUp(w, this.world.normal(w.pos.x, w.pos.z, new V3())); } else this.breakUp(w, null); } }
     const puff = w.sm > .03; if (puff && w.broken) w.sm = 0;
     for (const s of w.parts) { if (!s.free) continue; if (s.rest < 1) {
         const wet = s.p.y < 0; s.v.y -= 9.81 * dt; s.v.multiplyScalar(1 - Math.min(.9, (wet ? 3.5 : (s.c.flat ? .010 : .003) * s.v.length()) * dt)); s.p.addScaledVector(s.v, dt); const sp = s.w.length(); if (sp > .01) { Q.setFromAxisAngle(A.copy(s.w).divideScalar(sp), sp * dt); s.m.quaternion.premultiply(Q); }

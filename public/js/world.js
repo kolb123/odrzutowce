@@ -147,6 +147,7 @@ export class World {
           }
           float wet = smoothstep(1.5, .15, wp.y + (n2 - .5) * .8); col *= mix(1., .42, wet); gR = mix(.96, .38, wet);
           gO = clamp(ao, 0., 1.) * clamp(1. + vCav * 1.25, .28, 1.); col *= 1. + max(vCav, 0.) * .30;
+          if (wp.y < 0.) { float ca = min(texture2D(tNoise, wp.xz * .083 + time * vec2(.031, .017)).g, texture2D(tNoise, wp.xz * .107 - time * vec2(.022, .029)).g); col *= 1.6 + 5. * pow(ca, 7.) * smoothstep(0., -1.5, wp.y) * exp(wp.y * .06); }
           diffuseColor.rgb = col; gN = normalize(wn + (dn - wn * dot(dn, wn))); }`)
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = gR;')
         .replace('#include <normal_fragment_maps>', 'normal = normalize((viewMatrix * vec4(gN, 0.)).xyz);')
@@ -199,13 +200,15 @@ export class World {
   }
 
   makeWater() {
-    const m = new THREE.ShaderMaterial({ transparent: true, fog: true, uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog) },
+    const m = new THREE.ShaderMaterial({ transparent: true, fog: true, side: THREE.DoubleSide, uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog) },
       vertexShader: '\n#include <fog_pars_vertex>\nvoid main(){ vec4 mvPosition = modelViewMatrix * vec4(position, 1.); gl_Position = projectionMatrix * mvPosition;\n#include <fog_vertex>\n}',
       fragmentShader: `uniform sampler2D tMap, tNoise, tGrad, tSky; uniform highp sampler2DArray tAlb; uniform float time;\n#include <fog_pars_fragment>\n${SKY}
       vec4 M(vec2 p){ return texture2D(tMap, (p + ${HALF}.) / ${SIZE}.); } vec2 G(vec2 p){ return texture2D(tGrad, p).rg - .502; } vec2 F2(vec2 p){ return texture2D(tGrad, p).ba - .502; }
-      void main(){ vec3 wp = cameraPosition + vRel; vec3 v = normalize(vRel); float dist = length(vRel); vec4 m = M(wp.xz); float depth = -m.b; if (depth < -3.5) discard; vec2 p = wp.xz;
+      void main(){ vec3 wp = cameraPosition + vRel; vec3 v = normalize(vRel); float dist = length(vRel); vec4 m = M(wp.xz); float depth = -m.b; if (depth < -3.5) discard; vec2 p = wp.xz; bool under = cameraPosition.y < 0.;
         vec2 q = G(p * .017 + time * vec2(.011, .006)) * .55 + G(p.yx * .049 - time * vec2(.019, .012)) * .8 + F2(p * .031 + time * vec2(-.014, .021)) * .5 * exp(-dist / 220.) + F2(p.yx * .083 + time * .03) * .5 * exp(-dist / 90.);
         q *= .62 * mix(1., .28, smoothstep(40., 900., dist)); vec3 n = normalize(vec3(-q.x, 1., -q.y)), r = reflect(v, n), rs = reflect(v, normalize(vec3(-q.x * .30, 1., -q.y * .30))); rs.y = max(abs(rs.y), .004); r.y = abs(r.y) + .004; r = normalize(r);
+        if (under) { vec3 nd = normalize(vec3(-q.x * 1.6, 1., -q.y * 1.6)), tr = refract(v, -nd, 1.33); float ls = smoothstep(m.r - 5., m.r + 6., 2.); vec3 deep = vec3(.030, .066, .052) * (1. + .8 * ls), c = deep; if (dot(tr, tr) > .01) { tr.y = max(tr.y, .02); c = mix(deep, sky(normalize(tr)) * vec3(.70, .95, .86) * mix(.55, 1.05, ls) + vec3(1., .9, .7) * pow(clamp(dot(normalize(tr), SUN), 0., 1.), 90.) * 7. * ls, smoothstep(.48, .72, v.y)); }
+          c += vec3(.35, .5, .45) * pow(texture2D(tNoise, p * .09 + time * .02).g, 9.) * .5; gl_FragColor = vec4(aerial(c), 1.); return; }
         vec3 ref = sky(r); float t = 9., best = -1.; vec3 hb = wp; float kb = 0.; // odbicie ścian: najwyższy horyzont na drodze promienia, płynne przejście w niebo
         for (int i = 0; i < 18; i++) { vec3 h = wp + rs * t; vec4 k = M(h.xz); float o = (k.b - h.y) / t; if (o > best) { best = o; hb = h; kb = k.r; } t *= 1.25; }
         if (best > -.09) { float l = smoothstep(kb - 8., kb + 8., hb.y + 3.); vec3 c = pow(textureLod(tAlb, vec3((hb.x + hb.z) / 61., hb.y / 43., 0.), 5.).rgb, vec3(2.2)); c = mix(c, vec3(dot(c, vec3(.33))) * vec3(1.14, .98, .82), .3) * 1.9; ref = mix(ref, c * mix(vec3(.30, .30, .34), vec3(1.45, 1.36, 1.25), l), smoothstep(-.09, .05, best)); }
@@ -213,7 +216,7 @@ export class World {
         vec3 body = mix(vec3(.185, .135, .075), vec3(.052, .072, .045), smoothstep(-.5, 5., depth)) * mix(.30, 1.35, lit);
         vec3 col = mix(body, ref, F) + vec3(1., .9, .74) * pow(clamp(dot(r, SUN), 0., 1.), 900.) * 9. * lit;
         float foam = smoothstep(.9, -.5, depth + (texture2D(tNoise, p * .06 + time * .01).r - .5) * 2.4) * smoothstep(.5, .72, texture2D(tNoise, p * .19 - time * .015).a); col += foam * .30 * mix(.3, 1., lit);
-        gl_FragColor = vec4(max(col, 0.), smoothstep(-1.2, .9, depth) * .97);
+        gl_FragColor = vec4(max(col, 0.), smoothstep(-1.2, .9, depth) * mix(.97, .80, (1. - F) * exp(-dist / 70.)));
         #include <fog_fragment>\n}` });
     Object.assign(m.uniforms, this.uni); const w = this.water = new THREE.Mesh(new THREE.PlaneGeometry(SIZE, SIZE).rotateX(-Math.PI / 2), m); w.renderOrder = 1; this.group.add(w);
   }
@@ -287,9 +290,11 @@ function installChunks() {
   C.fog_vertex = '#ifdef USE_FOG\nvFogDepth = -mvPosition.z; vRel = transpose(mat3(viewMatrix)) * mvPosition.xyz;\n#endif';
   C.fog_pars_fragment = `#ifdef USE_FOG
   uniform vec3 fogColor; uniform float fogDensity; varying float vFogDepth; varying vec3 vRel;
-  vec3 aerial(vec3 col){ float d = length(vRel); vec3 v = vRel / max(d, .001); float k = clamp(vRel.y / 260., -8., 8.);
+  vec3 aerial(vec3 col){ float d = length(vRel), cy = cameraPosition.y, py = cy + vRel.y, dw = 0.;
+    if (py < 0. || cy < 0.) { dw = cy >= 0. ? d * -py / max(cy - py, .001) : py >= 0. ? d * -cy / max(py - cy, .001) : d; float dp = max(0., -min(cy, 0.)); vec3 wc = vec3(.034, .076, .060) * (cy < 0. ? 1.7 * exp(-dp * .06) : 1.); col = col * exp(-dw * vec3(.120, .052, .066)) + wc * (1. - exp(-dw * .075)); }
+    vec3 v = vRel / max(d, .001); float k = clamp(vRel.y / 260., -8., 8.);
     float avg = exp(-max(cameraPosition.y, 0.) / 260.) * (abs(k) > .002 ? (1. - exp(-k)) / k : 1.), od = d * fogDensity * (.35 + avg), s = max(dot(v, ${f3(SUN)}), 0.);
-    vec3 ext = exp(-od * vec3(.72, .95, 1.35)); return col * ext + (fogColor + vec3(1., .82, .6) * pow(s, 6.) * .35) * (1. - exp(-od)); } // niebieski rozprasza się najmocniej
+    if (cy < 0.) od = 0.; vec3 ext = exp(-od * vec3(.72, .95, 1.35)); return col * ext + (fogColor + vec3(1., .82, .6) * pow(s, 6.) * .35) * (1. - exp(-od)); } // niebieski rozprasza się najmocniej
   #endif`;
   C.fog_fragment = '#ifdef USE_FOG\ngl_FragColor.rgb = aerial(gl_FragColor.rgb);\n#endif';
 }

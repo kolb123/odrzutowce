@@ -6,6 +6,9 @@ Punkt wyjścia: gałąź `modele-skrecanie-katastrofy` (są na niej miejsca, w k
 Jeden prompt = jedna sesja Claude'a. Można puścić wszystkie trzy naraz, bo każdy dotyczy innych plików.
 Pierwszy Claude robi w tym czasie: modele i tekstury odrzutowców, wybór maszyny, skręcanie, rozpad samolotu i naprawę tekstur świata.
 
+Zajęte klawisze: A D W S strzałki, Shift, Spacja, C, V, R, Q, E, M, Enter, Esc, Z (beczka), F (dym), X (katapulta). T, Tab i 1–4 są dla czatu, rekordów i reakcji.
+Dźwięk z Promptu 2 jest już gotowy i scalony.
+
 ---
 
 ## Prompt 1: bramki i atrakcje (plik `public/js/extras.js`)

@@ -63,7 +63,7 @@ export class Course {
   pillars() {
     const s = this.s0, side = this.r() < .5 ? 1 : -1, w = T.width(s), list = [[-170, -.46], [-20, .43], [-35, -.64], [215, -.16], [225, .86]];
     for (const [ds, f] of list) {
-      const u = f * w * side, h = 78 + this.r() * 60, r = 8.5 + this.r() * 5, bx = (this.r() - .5) * 16, a = place(s + ds, u, -6);
+      const u = f * w * side, h = 92 + this.r() * 60, r = 8.5 + this.r() * 5, bx = (this.r() - .5) * 16, a = place(s + ds, u, -20);
       const cap = this.r() < .6, path = t => V(a.x + bx * t * t + noise(t * 2, u) * 6, a.y + (h + 6) * t, a.z + noise(u, t * 2) * 6);
       this.solid(s + ds - 45, s + ds + 45, this.rockTube(path, t => t > .995 ? .05 : r * (1.5 - .8 * Math.pow(t, .55)) * (cap && t > .84 ? 1.75 * Math.sqrt(Math.max(.02, 1 - ((t - .92) / .08) ** 2 * .9)) : 1), { segs: 130, sides: 46, amp: .30, k: .84 }));
     }
@@ -108,7 +108,7 @@ export class Course {
     }
     for (let u = -W; u < W; u += 9) this.beam(st, P(u, y - 11, -5), P(u, y - 11, 5), .45);
     const pu = 37; for (const e of [-1, 1]) {
-      for (const d of [-5, 5]) { this.beam(co, P(e * pu, -8, d * 1.7), P(e * pu, y - 11.5, d), 3.6, 4.2); sh.push({ c: 1, a: P(e * pu, -8, d * 1.7), b: P(e * pu, y - 11, d), r: 2 }); }
+      for (const d of [-5, 5]) { this.beam(co, P(e * pu, -20, d * 1.7), P(e * pu, y - 11.5, d), 3.6, 4.2); sh.push({ c: 1, a: P(e * pu, -20, d * 1.7), b: P(e * pu, y - 11, d), r: 2 }); }
       for (let h = 14; h < y - 14; h += 19) { const k = d => d * (1.7 - .7 * h / (y - 11)); this.beam(co, P(e * pu, h, k(-5)), P(e * pu, h, k(5)), 1.8, 2.2); sh.push({ c: 1, a: P(e * pu, h, k(-5)), b: P(e * pu, h, k(5)), r: 1.1 }); }
     }
     for (const d of [-4, 4]) for (const h of [y + 1, y - 5, y - 10]) sh.push({ c: 1, a: P(-W, h, d), b: P(W, h, d), r: 2.6 });
@@ -120,7 +120,7 @@ export class Course {
       this.blade = new THREE.ExtrudeGeometry(sh, { depth: .5, bevelEnabled: true, bevelSize: .15, bevelThickness: .3, bevelSegments: 2 }); this.blade.translate(0, 0, -.25);
     }
     [[-110, -.46, 82], [60, .44, 90], [230, -.40, 80]].forEach(([ds, f, hub], i) => {
-      const s = this.s0 + ds, u = f * w, base = place(s, u, -6), o = T.at(s, {}), yaw = Math.atan2(-o.tx, -o.tz), h = place(s, u, hub), g = new THREE.CylinderGeometry(1.5, 2.9, hub + 6, 28); g.translate(base.x, (hub - 6) / 2, base.z); this.add(g, this.mat.white);
+      const s = this.s0 + ds, u = f * w, base = place(s, u, -20), o = T.at(s, {}), yaw = Math.atan2(-o.tx, -o.tz), h = place(s, u, hub), g = new THREE.CylinderGeometry(1.5, 3.1, hub + 20, 28); g.translate(base.x, (hub - 20) / 2, base.z); this.add(g, this.mat.white);
       const n = new THREE.CapsuleGeometry(1.9, 7, 6, 16).rotateX(Math.PI / 2); const nm = this.add(n, this.mat.white); nm.position.copy(h).y += .6; nm.rotation.y = yaw;
       const rot = new THREE.Group(); rot.position.copy(h); rot.position.x += -o.tx * 5.4; rot.position.z += -o.tz * 5.4; rot.position.y += .6; rot.rotation.order = 'YXZ'; rot.rotation.y = yaw + Math.PI;
       const hubm = new THREE.Mesh(new THREE.SphereGeometry(2, 20, 14), this.mat.white); rot.add(hubm); const spin = new THREE.Group(); rot.add(spin);
@@ -145,12 +145,12 @@ export class Course {
     const st = [], W = 48, H = 72, P = (u, y, d) => { const o = T.at(0, place.o); return V(o.x + o.rx * u + o.tx * d, y, o.z + o.rz * u + o.tz * d); };
     const tower = (a, b, k) => { const n = 11; for (let i = 0; i < n; i++) { const q = t => c => V(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t).add(c); const A = q(i / n), B = q((i + 1) / n), c4 = k; for (let j = 0; j < 4; j++) { this.beam(st, A(c4[j]), B(c4[j]), .5); this.beam(st, A(c4[j]), B(c4[(j + 1) % 4]), .26); this.beam(st, A(c4[j]), A(c4[(j + 1) % 4]), .26); } } };
     const o = T.at(0, {}), c = (u, y, d) => V(o.rx * u + o.tx * d, y, o.rz * u + o.tz * d);
-    for (const e of [-1, 1]) tower(P(e * W, -6, 0), P(e * W, H, 0), [c(-2, 0, -2), c(2, 0, -2), c(2, 0, 2), c(-2, 0, 2)]); tower(P(-W, H, 0), P(W, H, 0), [c(0, -2, -2), c(0, 2, -2), c(0, 2, 2), c(0, -2, 2)]);
+    for (const e of [-1, 1]) tower(P(e * W, -18, 0), P(e * W, H, 0), [c(-2, 0, -2), c(2, 0, -2), c(2, 0, 2), c(-2, 0, 2)]); tower(P(-W, H, 0), P(W, H, 0), [c(0, -2, -2), c(0, 2, -2), c(0, 2, 2), c(0, -2, 2)]);
     this.add(mergeSimple(st), this.mat.dark);
     const cv = document.createElement('canvas'); cv.width = 2048; cv.height = 256; const x = cv.getContext('2d'); x.fillStyle = '#f4f1ea'; x.fillRect(0, 0, 2048, 256); x.fillStyle = '#121417'; for (let i = 0; i < 64; i++) for (let j = 0; j < 8; j++) if ((i + j) % 2 && (i < 18 || i > 45)) x.fillRect(i * 32, j * 32, 32, 32); x.font = '900 190px "Saira Condensed", Impact, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('START', 1024, 140);
     const tx = new THREE.CanvasTexture(cv); tx.colorSpace = THREE.SRGBColorSpace; tx.anisotropy = 8; const m = this.w.patch(new THREE.MeshStandardMaterial({ map: tx, roughness: .8 }));
     for (const f of [0, 1]) { const b = this.add(new THREE.PlaneGeometry(W * 2 - 6, 11.5), m); b.position.copy(P(0, H - 8, f ? .4 : -.4)); b.rotation.y = Math.atan2(o.tx, o.tz) + (f ? 0 : Math.PI); }
-    this.solid(-15, 15, [{ c: 1, a: P(-W, H, 0), b: P(W, H, 0), r: 2.4 }, { c: 1, a: P(-W, H - 8, 0), b: P(W, H - 8, 0), r: 4.5 }, ...[-1, 1].map(e => ({ c: 1, a: P(e * W, -6, 0), b: P(e * W, H, 0), r: 2.4 }))]); this.pass(0, 0, 36);
+    this.solid(-15, 15, [{ c: 1, a: P(-W, H, 0), b: P(W, H, 0), r: 2.4 }, { c: 1, a: P(-W, H - 8, 0), b: P(W, H - 8, 0), r: 4.5 }, ...[-1, 1].map(e => ({ c: 1, a: P(e * W, -18, 0), b: P(e * W, H, 0), r: 2.4 }))]); this.pass(0, 0, 36);
   }
 
   // --- bramki z pylonów (jak w wyścigach lotniczych) ---

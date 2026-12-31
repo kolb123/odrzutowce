@@ -77,7 +77,7 @@ export function spurs(list) { SPURS.push(...list); }
 
 
 export const STEP = track.L / PLAN.length, slot = i => i * STEP;
-PLAN.forEach((k, i) => { if (k.startsWith('spurs')) { const a = k === 'spurs' ? 1 : -1, s = slot(i); spurs([{ s: s - 160, side: a, reach: 4 }, { s: s + 190, side: -a, reach: 6 }]); } });
+PLAN.forEach((k, i) => { if (k.startsWith('spurs')) { const a = k === 'spurs' ? 1 : -1, s = slot(i); spurs([{ s: s - 160, side: a, reach: 10 }, { s: s + 190, side: -a, reach: 16 }]); } });
 
 // ---- wysokość terenu --------------------------------------------------
 function bench(h, S, a, b) { const q = h / S, f = q - Math.floor(q); return S * (Math.floor(q) + smooth(a, b, f)); }
@@ -97,9 +97,9 @@ export function heightAt(x, z, i0) {
   // żebra i zatoki w ścianie: duże zlewnie, średnie przypory, drobne kominy
   const gully = ridge(noise(x / 95 + 7, z / 95)) * 13 + ridge(noise(x / 34 + 3, z / 34 + 9)) * 8 + ridge(noise(x / 15 + 31, z / 15)) * 3.2 + md * 34 + hi * 9;
   const k = (d + gully * smooth(w * .45, w + 20, d) - w) / wallW;
-  const riv = Math.abs(u - 24 * Math.sin(s / 173) - 9 * Math.sin(s / 61)), rw = 17 + 8 * Math.sin(s / 410);
+  const riv = Math.abs(u - 24 * Math.sin(s / 173) - 9 * Math.sin(s / 61)), rw = 21 + 7 * Math.sin(s / 410);
   let floor = 3.6 + hi * 3.4 + md * 3 + smooth(30, 80, d) * 5;
-  floor += (-7 - floor) * (1 - smooth(rw * .55, rw + 13, riv));
+  floor += (-17 - hi * 2 - floor) * (1 - smooth(rw * .42, rw + 15, riv));
   if (k <= 0) return floor;
   const c = Math.min(k, 1), wall = c < .34 ? .24 * Math.pow(c / .34, 1.35) : .24 + .76 * Math.pow((c - .34) / .66, .66); // piarg, potem urwisko
   let h = floor + (plateau - floor) * wall; const wav = md * 5 + lo * 10, on = smooth(.16, .32, k);
