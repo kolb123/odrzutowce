@@ -1,0 +1,78 @@
+// Efekty i katastrofy: cieniowany dym i ogień, iskry, kurz, wrak rozpadający się na prawdziwe części maszyny.
+import * as THREE from 'three';
+import { SUN, HALF, SIZE, track } from './world.js';
+
+const V3 = THREE.Vector3, R = () => Math.random() * 2 - 1, A = new V3(), B = new V3(), N = new V3(), Q = new THREE.Quaternion(), rand = (a, b) => a + Math.random() * (b - a);
+
+/** Cząstki jako prostokąty zwrócone do kamery. Dym jest oświetlony słońcem i postrzępiony szumem, iskry rozciągają się z prędkością. */
+export class Fx {
+  constructor(scene, world, n = 1500) {
+    this.n = n; this.i = 0; this.scene = scene; this.d = Array.from({ length: n }, () => ({ l: 0, m: 1, p: new V3(), v: new V3() })); const g = this.g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
+    const at = (k, s) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(n * s), s); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(k, a); return a.array; }; this.aP = at('ip', 4); this.aC = at('ic', 4); this.aV = at('iv', 4); this.aS = at('is', 4); g.instanceCount = 0;
+    this.mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, uniforms: world.uni,
+      vertexShader: `attribute vec4 ip, ic, iv, is; varying vec2 q; varying vec4 vC, vS; varying vec3 vW, vL; varying float vR;
+      void main(){ q = position.xy; vC = ic; vS = is; vR = ip.w; vec4 c = viewMatrix * vec4(ip.xyz, 1.); vec2 o; if (iv.w > 0.) { vec3 e = mat3(viewMatrix) * iv.xyz; float l = length(e.xy); vec2 d = l > .01 ? e.xy / l : vec2(1., 0.); o = d * q.x * (ip.w + l * iv.w) + vec2(-d.y, d.x) * q.y * ip.w; } else { float s = sin(is.x), k = cos(is.x); o = mat2(k, s, -s, k) * q * ip.w; }
+        c.xy += o; vW = ip.xyz + transpose(mat3(viewMatrix)) * vec3(o, 0.); vL = mat3(viewMatrix) * vec3(${SUN.x.toFixed(4)}, ${SUN.y.toFixed(4)}, ${SUN.z.toFixed(4)}); gl_Position = projectionMatrix * c; }`,
+      fragmentShader: `uniform sampler2D tNoise, tMap; varying vec2 q; varying vec4 vC, vS; varying vec3 vW, vL; varying float vR; // vS: obrót, ziarno, wiek 0..1, rodzaj (0 dym, 1 ogień, 2 iskra)
+      void main(){ float r = dot(q, q); if (r > 1.) discard; if (vS.w > 1.5) { float a = exp(-r * 4.5) * vC.a; gl_FragColor = vec4(vC.rgb * a, 0.); return; }
+        vec2 u = q * .17 + vS.y * vec2(7.3, 3.7); float n = texture2D(tNoise, u + vS.z * .05).r * .62 + texture2D(tNoise, u * 2.7 - vS.z * .09).r * .38; float den = (1. - r) * (.35 + 1.5 * n); vec4 m = texture2D(tMap, (vW.xz + ${HALF}.) / ${SIZE}.);
+        float a = smoothstep(.22 + vS.z * .38, .78 + vS.z * .22, den) * vC.a * smoothstep(0., vR * .38 + .2, vW.y - m.b);
+        if (vS.w > .5) { float h = clamp(den * 1.25 - vS.z * .85, 0., 1.); vec3 c = mix(vec3(.42, .045, .006), vec3(1.25, .46, .09), smoothstep(.2, .65, h)); c = mix(c, vec3(2.3, 1.45, .55), smoothstep(.68, .98, h)); gl_FragColor = vec4(c * vC.rgb * a * smoothstep(.02, .3, h + .12), a * .55); return; }
+        vec3 nn = normalize(vec3(q + (n - .5) * 1.1, sqrt(max(0., 1. - r)) * .8 + .15)); float lit = smoothstep(m.r - 5., m.r + 6., vW.y), li = .30 + lit * 1.35 * smoothstep(-.35, .9, dot(nn, vL)); gl_FragColor = vec4(vC.rgb * li * a, a); }` });
+    this.m = new THREE.Mesh(g, this.mat); this.m.frustumCulled = false; this.m.renderOrder = 7; scene.add(this.m); this.light = new THREE.PointLight(0xff9a4a, 0, 260, 1.6); scene.add(this.light); this.flash = 0;
+  }
+  emit(p, v, o) { const d = this.d[this.i = (this.i + 1) % this.n]; d.p.copy(p); d.v.copy(v); d.l = d.m = o.life; d.s0 = o.s0; d.s1 = o.s1; d.c = o.c ?? W; d.a = o.a ?? 1; d.g = o.g ?? 0; d.k = o.drag ?? 0; d.t = o.type ?? 0; d.st = o.st ?? 0; d.rot = Math.random() * 6.3; d.sp = R() * .8; d.seed = Math.random(); d.up = o.up ?? 0; }
+  puff(p, v, n, spread, o) { for (let i = 0; i < n; i++) { B.set(R(), R(), R()).normalize().multiplyScalar(spread * Math.random()); A.copy(v).addScaledVector(B, 1); B.multiplyScalar(.05).add(p); this.emit(B, A, { ...o, life: o.life * rand(.6, 1.35), s1: o.s1 * rand(.7, 1.3) }); } }
+  boom(p, v, k = 1) {
+    A.copy(v).multiplyScalar(.10); const w = A.clone(); this.puff(p, w, 16 * k | 0, 34, { type: 1, life: .75, s0: 1.5, s1: 9 * k, a: 1, drag: 2.6, up: 5 }); this.puff(p, w, 9 * k | 0, 17, { type: 1, life: 1.3, s0: 2, s1: 10 * k, a: .9, drag: 2, up: 9 }); this.puff(p, w, 20 * k | 0, 24, { c: SOOT, life: 3.6, s0: 3, s1: 15 * k, a: .58, drag: 1.5, up: 6 });
+    for (let i = 0; i < 90 * k; i++) { B.set(R(), R() + .25, R()).normalize().multiplyScalar(rand(25, 120)).addScaledVector(v, .16); this.emit(p, B, { type: 2, life: rand(.5, 1.9), s0: .09, s1: .03, c: HOT, st: .014, g: 14, drag: .7 }); } this.light.position.copy(p); this.light.position.y += 5; this.flash = Math.max(this.flash, k); }
+  sparks(p, v, n = 9) { for (let i = 0; i < n; i++) { B.set(R(), Math.random() * .8, R()).multiplyScalar(26).addScaledVector(v, rand(.3, .75)); this.emit(p, B, { type: 2, life: rand(.25, .8), s0: .10, s1: .04, c: HOT, st: .016, g: 20, drag: .9 }); } }
+  spray(p, v, k = 1) { for (let i = 0; i < 3; i++) { B.set(R() * 7, rand(6, 19), R() * 7).multiplyScalar(k).addScaledVector(v, .13); this.emit(p, B, { c: FOAM, life: rand(.7, 1.3), s0: 1, s1: 5.5 * k, a: .42, g: 17, drag: 1 }); } }
+  dust(p, v, k = 1) { for (let i = 0; i < 2; i++) { B.set(R() * 9, rand(3, 11), R() * 9).addScaledVector(v, .09); this.emit(p, B, { c: SAND, life: rand(1.1, 2.1), s0: 1.6, s1: 10, a: .34 * k, g: 2, drag: 1.3 }); } }
+  smoke(p, v, k = 1) { A.copy(v).multiplyScalar(.25); this.emit(p, A, { c: SOOT, life: rand(1.4, 2.6), s0: .5 * k, s1: 3.6 * k, a: .50, drag: 1.4, up: 3 }); if (Math.random() < .45) this.emit(p, A, { type: 1, life: rand(.18, .38), s0: .4 * k, s1: 1.15 * k, a: .9, drag: 1, up: 2 }); }
+  hit(p, n, s) { B.copy(n).multiplyScalar(4); this.puff(p, B, 5, 9, { c: SAND, life: 1.9, s0: 1, s1: 5 + s * .12, a: .5, drag: 1.8, up: 1 }); A.copy(n).multiplyScalar(s * .2); this.sparks(p, A, 7); }
+  update(dt) {
+    let k = 0; const P = this.aP, C = this.aC, Ve = this.aV, S = this.aS; for (const d of this.d) { if (d.l <= 0) continue; d.l -= dt; if (d.l <= 0) continue; const t = 1 - d.l / d.m; d.v.multiplyScalar(Math.max(0, 1 - d.k * dt)); d.v.y += (d.up * (1 - t) * .9 - d.g) * dt; d.p.addScaledVector(d.v, dt); const i = k * 4; k++; P[i] = d.p.x; P[i + 1] = d.p.y; P[i + 2] = d.p.z; P[i + 3] = d.s0 + (d.s1 - d.s0) * (d.t === 2 ? t : 1 - (1 - t) ** 2.2); C[i] = d.c[0]; C[i + 1] = d.c[1]; C[i + 2] = d.c[2]; C[i + 3] = d.a * (d.t === 2 ? 1 - t * t : Math.min(1, t * 14) * Math.min(1, (1 - t) * 1.5)); Ve[i] = d.v.x; Ve[i + 1] = d.v.y; Ve[i + 2] = d.v.z; Ve[i + 3] = d.st; S[i] = d.rot + d.sp * t * 2; S[i + 1] = d.seed; S[i + 2] = t; S[i + 3] = d.t; }
+    this.g.instanceCount = k; this.m.visible = k > 0; if (k) for (const a of ['ip', 'ic', 'iv', 'is']) { const q = this.g.attributes[a]; q.clearUpdateRanges(); q.addUpdateRange(0, k * 4); q.needsUpdate = true; } this.flash *= Math.exp(-dt * 4.2); this.light.intensity = this.flash > .01 ? this.flash * 4200 * (.85 + .15 * Math.random()) : 0;
+  }
+}
+const W = [1, 1, 1], SOOT = [.135, .122, .112], SAND = [.62, .44, .30], FOAM = [.80, .82, .80], HOT = [9, 4.4, 1.3];
+
+/** Wrak: fragmenty kadłuba z własnym ruchem, odbiciami od terenu, dymem i ogniem. */
+export class Wrecks {
+  constructor(scene, world, course, factory, fx, snd) { Object.assign(this, { scene, world, course, F: factory, fx, snd }); this.list = []; this.scorch = []; const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d'); for (let i = 0; i < 160; i++) { const a = Math.random() * 6.3, d = Math.random() ** .6 * 44, r = 6 + Math.random() * 16, X = 64 + Math.cos(a) * d, Y = 64 + Math.sin(a) * d, g = x.createRadialGradient(X, Y, 0, X, Y, r); g.addColorStop(0, 'rgba(8,6,5,.22)'); g.addColorStop(1, 'rgba(8,6,5,0)'); x.fillStyle = g; x.fillRect(0, 0, 128, 128); } this.soot = new THREE.CanvasTexture(c); this.plate = new THREE.BufferGeometry(); this.plate.setAttribute('position', new THREE.Float32BufferAttribute([-.5, 0, -.3, .4, .08, -.42, .5, -.05, .3, -.35, .04, .45, 0, .16, 0], 3)); this.plate.setIndex([0, 4, 1, 1, 4, 2, 2, 4, 3, 3, 4, 0]); this.plate.computeVertexNormals(); this.plateMat = world.patch(new THREE.MeshStandardMaterial({ color: 0x3a3c3e, metalness: .7, roughness: .5, side: THREE.DoubleSide })); }
+  /** hit: 'L' | 'R' gdy zahaczyło skrzydło (maszyna traci je i koziołkuje), inaczej natychmiastowy rozpad. */
+  spawn(jet, pos, q, vel, { hit = null, normal = null, own = false, vol = 1 } = {}) {
+    while (this.list.length > 3) this.remove(this.list[0]); const T = jet.T, mat = this.F.hullMaterial(T, { value: jet.accent.value.clone() }, true), g = new THREE.Group(); this.scene.add(g);
+    const w = { g, mat, own, vol, t: 0, broken: false, pos: pos.clone(), vel: vel.clone(), q: q.clone(), focus: pos.clone(), hit, parts: [], roll: hit === 'L' ? -1 : 1, sm: 0 };
+    for (const c of T.chunks) { const m = new THREE.Mesh(c.geo, mat); m.castShadow = true; g.add(m); w.parts.push({ m, c, p: new V3(), v: new V3(), w: new V3(), free: false, rest: 0, r: c.r, smoke: 0, hits: 0 }); }
+    this.pose(w); if (hit) { for (const s of w.parts) if (s.c.tag === 'wing' + hit || s.c.tag === 'tip' + hit) this.release(w, s, 1); this.fx.boom(this.at(w, w.roll * T.meta.half * .5), vel, .35); this.fx.sparks(pos, vel, 40); this.snd.crash?.(.6 * vol); } else this.breakUp(w, normal); this.list.push(w); return w;
+  }
+  at(w, x) { return new V3(x, 0, 1).applyQuaternion(w.q).add(w.pos); }
+  pose(w) { for (const s of w.parts) if (!s.free) { s.p.copy(s.c.c).applyQuaternion(w.q).add(w.pos); s.m.position.copy(s.p); s.m.quaternion.copy(w.q); } }
+  release(w, s, k) { s.free = true; const out = A.copy(s.p).sub(w.pos); s.v.copy(w.vel).multiplyScalar(rand(.55, .9)).addScaledVector(out, rand(2, 6) * k).add(B.set(R(), R() + .5, R()).multiplyScalar(14 * k)); s.w.set(R(), R(), R()).multiplyScalar(s.c.flat ? 13 : 7); s.smoke = Math.random() < .6 ? rand(1.5, 4) : 0; }
+  breakUp(w, normal) {
+    w.broken = true; w.bt = w.t; const v = w.vel, sp = v.length(), n = N.copy(normal ?? A.set(-v.x, sp * .35, -v.z)).normalize(), vn = v.dot(n); const base = new V3().copy(v); if (vn < 0) base.addScaledVector(n, -vn * 1.12); base.multiplyScalar(normal ? .42 : .30); const hard = Math.min(1, -vn / Math.max(sp, 1) + .25);
+    for (const s of w.parts) { if (s.free) continue; s.free = true; const out = A.copy(s.p).sub(w.pos).normalize(); s.v.copy(base).multiplyScalar(rand(.45, 1.35)).addScaledVector(out, rand(6, 22)).add(B.set(R(), R(), R()).multiplyScalar(sp * .11 * hard)).addScaledVector(n, rand(3, 26) * hard); s.w.set(R(), R(), R()).multiplyScalar(s.c.flat ? 15 : 8); s.smoke = s.c.tag === 'core' || s.c.tag === 'rear' || Math.random() < .35 ? rand(2.5, 6) : 0; }
+    w.bits = new THREE.InstancedMesh(this.plate, this.plateMat, 44); w.bits.castShadow = true; w.bits.frustumCulled = false; w.g.add(w.bits); w.bit = Array.from({ length: 44 }, () => ({ p: w.pos.clone().add(B.set(R(), R(), R()).multiplyScalar(2)), v: new V3(R(), R() + .3, R()).normalize().multiplyScalar(rand(15, 75)).addScaledVector(base, rand(.4, 1.3)), a: new V3(R(), R(), R()).normalize(), s: rand(6, 26), k: rand(.15, .75), r: 0 }));
+    this.fx.boom(w.pos, v, 1.15); this.mark(w.pos); this.snd.crash ? this.snd.crash(w.vol) : this.snd.boom(1.1 * w.vol); }
+  mark(p) { const h = this.world.height(p.x, p.z); if (h < .3 || p.y - h > 14) return; const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: this.soot, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 })); this.world.normal(p.x, p.z, N); m.position.set(p.x, h + .35, p.z).addScaledVector(N, .3); m.quaternion.setFromUnitVectors(A.set(0, 0, 1), N); m.scale.setScalar(rand(20, 28)); this.scene.add(m); this.scorch.push(m); if (this.scorch.length > 10) { const o = this.scorch.shift(); o.removeFromParent(); o.geometry.dispose(); o.material.dispose(); } }
+  step(w, dt) {
+    w.t += dt; w.mat.userData.burn.value = Math.min(1, w.t * .5); w.sm += dt;
+    if (!w.broken) { // jeszcze w jednym kawałku, bez skrzydła: beczka, spadek, ogień
+      w.vel.y -= 13 * dt; w.vel.multiplyScalar(1 - .22 * dt); Q.setFromAxisAngle(A.set(0, 0, -1), w.roll * (3 + w.t * 7) * dt); w.q.multiply(Q); Q.setFromAxisAngle(A.set(1, 0, 0), -.5 * dt); w.q.multiply(Q); w.pos.addScaledVector(w.vel, dt); this.pose(w); if (w.sm > .012) { w.sm = 0; this.fx.smoke(this.at(w, w.roll * 1.6), w.vel, 1.5); }
+      const h = this.world.height(w.pos.x, w.pos.z), pr = w.tr ??= {}; this.trackHit(w, pr); if (w.pos.y < Math.max(h, 0) + 1.2 || pr.hit || w.t > 1.5) { if (w.pos.y < h + 1.2) { w.pos.y = Math.max(h, 0) + 1.2; this.pose(w); this.breakUp(w, this.world.normal(w.pos.x, w.pos.z, new V3())); } else this.breakUp(w, null); } }
+    const puff = w.sm > .03; if (puff && w.broken) w.sm = 0;
+    for (const s of w.parts) { if (!s.free) continue; if (s.rest < 1) {
+        const wet = s.p.y < 0; s.v.y -= 9.81 * dt; s.v.multiplyScalar(1 - Math.min(.9, (wet ? 3.5 : (s.c.flat ? .010 : .003) * s.v.length()) * dt)); s.p.addScaledVector(s.v, dt); const sp = s.w.length(); if (sp > .01) { Q.setFromAxisAngle(A.copy(s.w).divideScalar(sp), sp * dt); s.m.quaternion.premultiply(Q); }
+        const h = this.world.height(s.p.x, s.p.z), gr = s.c.flat ? .22 * s.r : .42 * s.r; if (h > 0 && s.p.y - gr < h) { this.world.normal(s.p.x, s.p.z, N); const vn = s.v.dot(N); s.p.y = Math.max(s.p.y, h + gr * .9); if (vn < 0) { const im = -vn; s.v.addScaledVector(N, im * (1 + (s.c.flat ? .22 : .34))); s.v.multiplyScalar(.70); s.w.multiplyScalar(.6).add(A.crossVectors(N, s.v).multiplyScalar(.55 / Math.max(.6, s.r))); if (im > 5 && s.hits++ < 7) { B.copy(s.p).addScaledVector(N, -gr * .7); this.fx.hit(B.clone(), N.clone(), im); if (im > 9) this.snd.debris ? this.snd.debris(Math.min(1, im / 45) * w.vol) : this.snd.tone(rand(90, 260), .12, .05 * w.vol, 'sawtooth', 60); } }
+          if (s.v.lengthSq() < 5) { s.rest += dt * 2; s.v.multiplyScalar(.8); s.w.multiplyScalar(.75); } } else if (h <= 0 && wet && !s.wet) { s.wet = true; B.copy(s.p).setY(.3); for (let i = 0; i < 5; i++) this.fx.spray(B, s.v, 1.5); s.smoke = 0; }
+        s.m.position.copy(s.p); } if (puff && s.smoke > 0) { s.smoke -= .035; this.fx.smoke(s.p, s.v, Math.min(1.5, .5 + s.r * .35)); } }
+    if (w.bit) { w.bit.forEach((b, i) => { if (!b.r) { b.v.y -= 9.81 * dt; b.v.multiplyScalar(1 - .55 * dt); b.p.addScaledVector(b.v, dt); const h = Math.max(-1.5, this.world.height(b.p.x, b.p.z)); if (b.p.y < h + .1) { b.p.y = h + .1; b.v.y = Math.abs(b.v.y) * .3; b.v.x *= .55; b.v.z *= .55; b.s *= .5; if (b.v.lengthSq() < 2) b.r = 1; } } Q.setFromAxisAngle(b.a, w.t * b.s % 6.283); M4.compose(b.p, Q, A.setScalar(b.k)); w.bits.setMatrixAt(i, M4); }); w.bits.instanceMatrix.needsUpdate = true; }
+    if (w.broken) { const c = w.parts.find(s => s.c.tag === 'core') ?? w.parts[0]; w.focus.lerp(c.p, 1 - Math.exp(-dt * 5)); } else w.focus.copy(w.pos);
+  }
+  trackHit(w, o) { o.hit = false; o.pr = track.project(w.pos.x, w.pos.z, -1, o.pr ?? {}); if (this.course.hit(w.pos, 1.5, o.pr.s, o.pr.u)) o.hit = true; }
+  update(dt, slow) { for (const w of [...this.list]) { const d = w.own ? dt * slow : dt; for (let i = 0, n = Math.ceil(d / .012); i < n; i++) this.step(w, d / n); if (w.t > (w.own ? 14 : 9)) this.remove(w); } }
+  remove(w) { w.g.removeFromParent(); w.mat.dispose(); w.bits?.dispose(); this.list = this.list.filter(q => q !== w); }
+}
+const M4 = new THREE.Matrix4();

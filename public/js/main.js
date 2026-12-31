@@ -6,7 +6,8 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { World, SUN, FOG, track as T, rng, noise } from './world.js';
 import { SceneBlurPass, Streaks } from './post.js';
 import { Course, place } from './obstacles.js';
-import { JetFactory, Trail, Particles, COLORS } from './jet.js';
+import { JetFactory, Trail, COLORS, JETS } from './jet.js';
+import { Fx, Wrecks } from './crash.js';
 import { Flight, CRUISE, AB_MAX } from './flight.js';
 import { Net } from './net.js';
 import { Sound } from './audio.js';
@@ -34,41 +35,41 @@ function resize() { const w = innerWidth, h = innerHeight, d = Math.min(devicePi
 addEventListener('resize', resize);
 
 // ---- stan ------------------------------------------------------------
-const world = new World(), jets = new JetFactory(), snd = new Sound(); let course, flight, me, parts, streaks, net, ready = false;
+const world = new World(), jets = new JetFactory(), snd = new Sound(); let course, flight, me, parts, wrecks, streaks, net, ready = false;
 const others = new Map();                       // id -> zdalny pilot
 let bots = [], room = null, flying = false;     // flying = gracz zamknął menu
 const G = { mode: 'attract', total: 0, lap: 0, lapAt: 0, best: null, finished: null, gate: 0, dead: 0, ghost: 0, view: +store.get('view', 0), gridS: 0, gridU: 0, gridY: 0, raceSeed: 0, count: 0, streak: 0 };
-const set = { name: store.get('name', ''), color: +store.get('color', Math.floor(Math.random() * 8)) % 8, ctl: store.get('ctl', 'keys'), assist: store.get('assist', '1') === '1', invert: store.get('invert', '0') === '1', qual: store.get('qual', 'auto') };
+const set = { name: store.get('name', ''), color: +store.get('color', Math.floor(Math.random() * 8)) % 8, jet: +store.get('jet', 0) % JETS.length, ctl: store.get('ctl', 'keys'), assist: store.get('assist', '1') === '1', invert: store.get('invert', '0') === '1', qual: store.get('qual', 'auto') };
 
 /** Lot po linii toru: tryb pokazowy, szyk startowy, boty i dolot po mecie. */
 const LP = [new V3(), new V3(), new V3()], lo = {};
-function linePose(s, speed, du, dy, out) {
+function linePose(s, speed, du, dy, out, dt = 1 / 60) {
   const d = 42; for (let i = 0; i < 3; i++) { const q = s + (i - 1) * d; course.lineAt(q, lo); place(q, lo.u + du, lo.y + dy, LP[i]); }
   out.pos.copy(LP[1]); out.vel.subVectors(LP[2], LP[0]).multiplyScalar(speed / (2 * d)); out.acc.addVectors(LP[2], LP[0]).addScaledVector(LP[1], -2).multiplyScalar(speed * speed / (d * d));
   const up = LP[0].copy(out.acc); up.y += 9.81; out.n = clamp(up.length() / 9.81, 0, 9); if (up.y < 2) up.y = 2; const f = LP[1].copy(out.vel).normalize(); up.addScaledVector(f, -up.dot(f)).normalize();
-  out.up.lerp(up, out.first ? 1 : .12).normalize(); out.first = false; const r = LP[2].crossVectors(f, out.up).normalize(); M4.makeBasis(r, LP[0].crossVectors(r, f), f.negate()); out.q.setFromRotationMatrix(M4); return out;
+  out.up.lerp(up, out.first ? 1 : 1 - Math.exp(-dt * 5.5)).normalize(); out.first = false; const r = LP[2].crossVectors(f, out.up).normalize(); M4.makeBasis(r, LP[0].crossVectors(r, f), f.negate()); out.q.setFromRotationMatrix(M4); return out;
 }
 const M4 = new THREE.Matrix4(), mkPose = () => ({ pos: new V3(), vel: new V3(), acc: new V3(), up: new V3(0, 1, 0), q: new THREE.Quaternion(), n: 1, first: true });
 
 /** Bot jest funkcją czasu i ziarna wyścigu, więc u każdego gracza leci tak samo. */
 class Bot {
   constructor(i, seed, slot) {
-    const r = rng(seed * 31 + i * 977), g = grid(slot); this.i = i; this.id = 'b' + i; this.name = BOTS[i]; this.color = (i * 3 + 2 + seed) % 8; this.num = 90 + i; this.g = g; this.skill = .84 + ((i * 3 + seed) % 7) / 6 * .18 + r() * .03; this.ph = r() * 90; this.pose = mkPose(); this.S = [g.s]; let v = FORM_V, s = g.s; const o = {}, end = room.laps * T.L;
+    const r = rng(seed * 31 + i * 977), g = grid(slot); this.i = i; this.id = 'b' + i; this.name = BOTS[i]; this.color = (i * 3 + 2 + seed) % 8; this.kind = (i + seed) % JETS.length; this.num = 90 + i; this.g = g; this.skill = .84 + ((i * 3 + seed) % 7) / 6 * .18 + r() * .03; this.ph = r() * 90; this.pose = mkPose(); this.S = [g.s]; let v = FORM_V, s = g.s; const o = {}, end = room.laps * T.L;
     for (let t = 0; t < 900 && s < end + 9000; t += .1) { T.at(s + 90, o); const boost = noise(t * .11 + this.ph, i * 7.3) > .16 ? 1.2 : 1, vt = (CRUISE - 4) * this.skill * boost * (1 - clamp((Math.abs(o.k) - .0012) * 190, 0, .18)); v += clamp((vt - v) * .8, -36, 40) * .1; s += v * .1; this.S.push(s); }
     let best = 1e9, last = 0; for (let l = 1; l <= room.laps; l++) { const j = this.S.findIndex(q => q >= l * T.L), k = (j - (this.S[j] - l * T.L) / (this.S[j] - this.S[j - 1])) * .1; if (l === room.laps) this.time = k; best = Math.min(best, k - last); last = k; } this.best = best;
-    this.jet = jets.make(this.color, this.num); scene.add(this.jet.group); this.tr = trails();
+    this.jet = jets.make(this.kind, this.color, this.num); scene.add(this.jet.group); this.tr = trails();
   }
   s(t) { if (t <= 0) return this.g.s + t * FORM_V; const k = Math.min(this.S.length - 2, t * 10), i = k | 0; return lerp(this.S[i], this.S[i + 1], k - i); }
-  update(t) { const s = this.total = this.s(t), v = Math.max(100, (this.s(t + .1) - this.s(t - .1)) / .2), m = clamp((s - this.g.s) / 900, 0, 1); this.speed = v; this.ab = v > CRUISE * 1.1 || (t > 0 && t < 4) ? 1 : 0; linePose(s, v, this.g.u * (1 - m) + noise(s / 700, this.ph) * 8 * m, this.g.y * (1 - m) + noise(s / 520 + 50, this.ph) * 5 * m, this.pose); }
+  update(t, dt) { const s = this.total = this.s(t), v = Math.max(100, (this.s(t + .1) - this.s(t - .1)) / .2), m = clamp((s - this.g.s) / 900, 0, 1); this.speed = v; this.ab = v > CRUISE * 1.1 || (t > 0 && t < 4) ? 1 : 0; linePose(s, v, this.g.u * (1 - m) + noise(s / 700, this.ph) * 8 * m, this.g.y * (1 - m) + noise(s / 520 + 50, this.ph) * 5 * m, this.pose, dt); }
   dispose() { this.jet.dispose(); this.tr.forEach(q => q.dispose()); }
 }
 const grid = i => ({ s: -70 - Math.floor(i / 3) * 32, u: (i % 3 - 1) * 19, y: (Math.floor(i / 3) % 2) * 7 });
 const trails = () => [new Trail(scene, 0xffffff), new Trail(scene, 0xffffff)];
 
 class Remote {
-  constructor(p) { this.id = p.id; this.pose = mkPose(); this.off = new V3(); this.jet = jets.make(p.color, p.num); this.jet.group.visible = false; scene.add(this.jet.group); this.tr = trails(); this.t = 0; this.total = 0; this.info(p); }
-  info(p) { if (this.color !== p.color || this.num !== p.num) this.jet.setLook(p.color, p.num); Object.assign(this, { name: p.name, color: p.color, num: p.num, racing: p.racing, time: p.time, best: p.best }); }
-  push(d) { const old = this.at ? this.pose.pos.clone() : null; this.d = d; this.dead = !!(d[14] & 2); this.ab = d[14] & 1; this.off.set(0, 0, 0); this.predict(net.now()); if (old && old.distanceTo(this.pose.pos) < 150) this.off.subVectors(old, this.pose.pos); this.at = true; }
+  constructor(p) { this.id = p.id; this.pose = mkPose(); this.off = new V3(); this.jet = jets.make(p.jet ?? 0, p.color, p.num); this.jet.group.visible = false; scene.add(this.jet.group); this.tr = trails(); this.t = 0; this.total = 0; this.info(p); }
+  info(p) { this.jet.setLook(p.color, p.num, p.jet ?? 0); Object.assign(this, { name: p.name, color: p.color, num: p.num, racing: p.racing, time: p.time, best: p.best }); }
+  push(d) { if (!(d[14] & 2) && this.d) this.lastVel = new V3(d[3], d[4], d[5]); const old = this.at ? this.pose.pos.clone() : null; this.d = d; this.dead = !!(d[14] & 2); this.ab = d[14] & 1; this.off.set(0, 0, 0); this.predict(net.now()); if (old && old.distanceTo(this.pose.pos) < 150) this.off.subVectors(old, this.pose.pos); this.at = true; }
   predict(now) { const d = this.d, t = clamp(now - d[15], 0, .7), p = this.pose; for (const [k, i] of [['x', 0], ['y', 1], ['z', 2]]) { p.vel[k] = d[3 + i] + d[6 + i] * t; p.pos[k] = d[i] + d[3 + i] * t + .5 * d[6 + i] * t * t + this.off[k]; } p.acc.set(d[6], d[7], d[8]); this.speed = p.vel.length(); this.total = d[13] + this.speed * t; p.n = Math.hypot(d[6], d[7] + 9.81, d[8]) / 9.81; }
   update(dt, now) { if (!this.d) return; this.off.multiplyScalar(Math.exp(-dt * 7)); this.predict(now); Q1.set(this.d[9], this.d[10], this.d[11], this.d[12]).normalize(); this.pose.q.slerp(Q1, 1 - Math.exp(-dt * 13)); this.jet.group.visible = !this.dead && now - this.d[15] < 5; }
   dispose() { this.jet.dispose(); this.tr.forEach(q => q.dispose()); }
@@ -81,7 +82,7 @@ const typing = e => /INPUT|SELECT|TEXTAREA/.test(e.target.tagName) || e.target.c
 addEventListener('keydown', e => {
   if (e.code === 'Escape' && ready) { flying ? openMenu() : closeMenu(); return; } if (!flying || typing(e)) return; if (e.ctrlKey || e.altKey || e.metaKey) return;
   if (/^(Arrow|Space|Tab)/.test(e.code)) e.preventDefault(); if (e.repeat) return; key[e.code] = 1;
-  if (e.code === 'KeyC') { G.view = (G.view + 1) % 3; store.set('view', G.view); } if (e.code === 'KeyR' && G.mode === 'fly' && !G.dead) respawn(true); if (e.code === 'KeyM') note(snd.mute() ? 'Dźwięk włączony' : 'Dźwięk wyłączony'); if (e.code === 'Enter' || e.code === 'NumpadEnter') { e.preventDefault(); if (e.target.id !== 'go') startRace(); }
+  if (G.dead > 0 && G.wreckT > .8 && /^(Enter|NumpadEnter|Space|KeyR)$/.test(e.code)) { G.dead = .001; return; } if (e.code === 'KeyC') { G.view = (G.view + 1) % 3; store.set('view', G.view); } if (e.code === 'KeyR' && G.mode === 'fly' && !G.dead) respawn(true); if (e.code === 'KeyM') note(snd.mute() ? 'Dźwięk włączony' : 'Dźwięk wyłączony'); if (e.code === 'Enter' || e.code === 'NumpadEnter') { e.preventDefault(); if (e.target.id !== 'go') startRace(); }
 });
 addEventListener('keyup', e => { key[e.code] = 0; }); addEventListener('blur', () => { for (const k in key) key[k] = 0; mouse.l = mouse.r = 0; });
 addEventListener('pointermove', e => { mouse.x = e.clientX / innerWidth * 2 - 1; mouse.y = e.clientY / innerHeight * 2 - 1; });
@@ -99,7 +100,7 @@ function onRoom(m) {
   const was = room?.phase; room = m; const ids = new Set(m.players.map(p => p.id));
   for (const [id, o] of others) if (!ids.has(id)) { o.dispose(); others.delete(id); }
   if (ready) for (const p of m.players) if (p.id !== net.id) { if (others.has(p.id)) others.get(p.id).info(p); else others.set(p.id, new Remote(p)); }
-  const mine = m.players.find(p => p.id === net.id); if (mine && ready && me.num !== mine.num) { me.num = mine.num; me.jet.setLook(set.color, mine.num); }
+  const mine = m.players.find(p => p.id === net.id); if (mine && ready && me.num !== mine.num) { me.num = mine.num; me.jet.setLook(set.color, mine.num, set.jet); }
   if (ready) {
     if ((m.phase === 'count' || m.phase === 'race' || m.phase === 'results') && G.raceSeed !== m.seed && m.grid.length) { G.raceSeed = m.seed; bots.forEach(b => b.dispose()); bots = Array.from({ length: m.bots }, (_, i) => new Bot(i, m.seed, m.grid.length + i)); if (m.phase === 'count' && mine?.racing) toGrid(m.grid.indexOf(net.id)); }
     if (m.phase === 'results' && was !== 'results') showResults(); if (m.phase === 'results') showResults();
@@ -113,7 +114,10 @@ function toFree() { const s = G.mode === 'fly' ? null : (me.line ?? G.total); G.
 function syncGate() { const s = T.wrap(flight.pro.s); let i = course.gates.findIndex(g => g.s > s); G.gate = i < 0 ? 0 : i; }
 const racing = () => room && (room.phase === 'count' || room.phase === 'race') && G.raceSeed && room.players.find(p => p.id === net.id)?.racing;
 function respawn(manual) { const s0 = G.total, s = course.safeS(flight.pro.s - (manual ? 0 : 20)); let d = s - flight.pro.s; if (d > T.L / 2) d -= T.L; if (d < -T.L / 2) d += T.L; course.lineAt(s, lo); flight.reset(s, lo.u, lo.y, 215); G.total = s0 + d; if (racing()) G.total = Math.max(G.total, G.gridS); G.dead = 0; G.ghost = 2.2; me.jet.group.visible = true; me.tr.forEach(t => t.clear()); camInit = true; syncGate(); }
-function crash() { emit('crash', { pos: flight.pos.clone(), vel: flight.vel.clone() }); parts.boom(flight.pos, flight.vel); snd.boom(); G.dead = 1.5; G.shake = 1; me.jet.group.visible = false; note(flight.over > 4 ? 'Wypadłeś z kanionu' : CRASH[flight.hitKind] ?? 'Rozbity o skały'); flight.hitKind = null; }
+function crash() {
+  emit('crash', { pos: flight.pos.clone(), vel: flight.vel.clone() }); const hit = flight.hitPt === 2 ? 'L' : flight.hitPt === 3 ? 'R' : null; me.jet.group.position.copy(flight.pos); me.jet.group.quaternion.copy(flight.q);
+  G.wreck = wrecks.spawn(me.jet, flight.pos, flight.q, flight.vel, { hit, normal: flight.hitN, own: true }); G.dead = hit ? 4.2 : 3.4; G.wreckT = 0; G.shake = 1.3; me.jet.group.visible = false; cc.pos.copy(cam.position); cc.vel.copy(flight.vel).multiplyScalar(.16); cc.look.copy(flight.pos);
+  note(hit && flight.over < 4 ? `Urwane skrzydło: ${(CRASH[flight.hitKind] ?? 'Rozbity o skały').toLowerCase()}` : flight.over > 4 ? 'Wypadłeś z kanionu' : CRASH[flight.hitKind] ?? 'Rozbity o skały', 2.4); flight.hitKind = flight.hitN = null; }
 function progress(dt) {
   const s = flight.pro.s; let d = s - T.wrap(G.total); if (d > T.L / 2) d -= T.L; if (d < -T.L / 2) d += T.L; const prev = G.total; G.total += d; const now = net.now();
   // bramki
@@ -142,7 +146,10 @@ $('colors').onclick = e => { const i = e.target.dataset.i; if (i === undefined) 
 $('name').value = set.name; $('ctl').value = set.ctl; $('assist').checked = set.assist; $('invert').checked = set.invert; $('qual').value = set.qual;
 $('ctl').onchange = e => { set.ctl = e.target.value; store.set('ctl', set.ctl); }; $('assist').onchange = e => { set.assist = e.target.checked; store.set('assist', +set.assist); }; $('invert').onchange = e => { set.invert = e.target.checked; store.set('invert', +set.invert); };
 $('qual').onchange = e => { set.qual = e.target.value; store.set('qual', set.qual); setQuality(set.qual === 'auto' ? 2 : +set.qual); };
-const hello = () => net?.hello({ name: $('name').value.trim() || 'Pilot', color: set.color });
+const hello = () => net?.hello({ name: $('name').value.trim() || 'Pilot', color: set.color, jet: set.jet });
+function pickJet(i) { set.jet = (i + JETS.length) % JETS.length; store.set('jet', set.jet); showJet(); hello(); if (!me) return; me.jet.setKind(set.jet); jets.type(set.jet, false).then(() => { if (jets.types[set.jet]) flight.setJet(JETS[set.jet], jets.types[set.jet].meta); }, () => {}); }
+function showJet() { const j = JETS[set.jet]; $('jname').textContent = j.name; $('jinfo').textContent = j.info; $('jstats').replaceChildren(...[['Prędkość', j.speed, .97, 1.04], ['Zwrotność', j.turn, .93, 1.09], ['Przyspieszenie', j.accel, .93, 1.12]].map(([n, v, a, b]) => { const r = document.createElement('div'), s = document.createElement('span'), i = document.createElement('i'); s.textContent = n; i.style.setProperty('--v', (.2 + .8 * (v - a) / (b - a)) * 100 + '%'); r.append(s, i); return r; })); }
+$('jprev').onclick = () => pickJet(set.jet - 1); $('jnext').onclick = () => pickJet(set.jet + 1); showJet();
 $('form').onsubmit = e => { e.preventDefault(); if (ready) closeMenu(); };
 function closeMenu() { set.name = $('name').value.trim(); store.set('name', set.name); hello(); snd.start(); flying = true; $('menu').hidden = true; $('hud').hidden = false; document.activeElement?.blur(); if (G.mode === 'attract') toFree(); camInit = true; }
 function openMenu() { flying = false; $('hud').hidden = true; for (const k in key) key[k] = 0; $('menu').hidden = false; $('flytext').textContent = 'Wróć do lotu'; }
@@ -167,7 +174,7 @@ const put = (el, q) => { el.style.display = q ? '' : 'none'; if (q) el.style.tra
 let slowT = 0;
 function hud(dt, now) {
   if (noteT > 0 && (noteT -= dt) <= 0) $('note').classList.remove('on'); if ($('hud').hidden) return; const fly = G.mode === 'fly' && !G.dead, race = room && room.phase !== 'free' && G.raceSeed, spd = me.speed();
-  $('speed').textContent = Math.round(spd * 3.6); $('fuel').firstElementChild.style.transform = `scaleX(${flight.fuel / 100})`; $('fuel').className = flight.fuel < 15 ? 'low' : ''; $('abt').className = me.ab ? 'on' : ''; $('gee').textContent = `${(flight.n * .62 + .38).toFixed(1).replace('.', ',')} g`; $('gee').className = Math.abs(flight.n) > 11 ? 'hi' : ''; $('alt').textContent = `${Math.max(0, Math.round(flight.pos.y))} m`;
+  $('speed').textContent = G.dead > 0 ? 0 : Math.round(spd * 3.6); $('fuel').firstElementChild.style.transform = `scaleX(${flight.fuel / 100})`; $('fuel').className = flight.fuel < 15 ? 'low' : ''; $('abt').className = me.ab ? 'on' : ''; $('gee').textContent = `${(flight.n * .62 + .38).toFixed(1).replace('.', ',')} g`; $('gee').className = Math.abs(flight.n) > 11 ? 'hi' : ''; $('alt').textContent = `${Math.max(0, Math.round(flight.pos.y))} m`; $('mach').textContent = `Mach ${(spd / 343).toFixed(2).replace('.', ',')}`; $('mach').className = spd > 343 ? 'on' : '';
   const st = me.pose, a = P1.copy(st.pos).addScaledVector(st.vel, 1.2); put($('fpm'), fly && G.view !== 1 || fly ? screen(a) : null); $('stick').hidden = !(set.ctl === 'mouse' && fly && flying); if (!$('stick').hidden) put($('stick'), [(mouse.x + 1) / 2 * innerWidth, (mouse.y + 1) / 2 * innerHeight]);
   const g = course.gates[G.gate], q = fly ? screen(P1.copy(g.c)) : null; put($('gate'), q); if (q) $('gate').lastElementChild.textContent = `${Math.round(Math.hypot(g.c.x - st.pos.x, g.c.z - st.pos.z))} m`;
   const tg = $('tags'), list = [...others.values(), ...bots].filter(o => o.jet.group.visible); while (tg.children.length < list.length) tg.append(document.createElement('span')); while (tg.children.length > list.length) tg.lastChild.remove();
@@ -183,34 +190,39 @@ function hud(dt, now) {
 const P1 = new V3();
 
 // ---- kamera --------------------------------------------------------------
+const cc = { pos: new V3(), vel: new V3(), look: new V3() };
 let camInit = true, wasView = -1, camFov = 62, camRoll = 0; const cp = new V3(), cl = new V3(), cu = new V3(0, 1, 0), cf = new V3(), ct = new V3();
 function camera(dt, t) {
   const mode = flying ? G.view + (key.KeyV ? 10 : 0) : 9; if (mode !== wasView) { wasView = mode; camCut = true; }
   const st = me.pose, v = me.speed(), f = cf.copy(st.vel).normalize(), back = key.KeyV; let near = 1;
   if (!flying && (G.mode === 'attract' || G.mode === 'fly')) { // ujęcie do menu
     const a = t * .16 + 2.3, r = 21 + Math.sin(t * .23) * 4; ct.set(Math.cos(a) * r, 4.2 + Math.sin(t * .31) * 3, Math.sin(a) * r).applyAxisAngle(cu.set(0, 1, 0), Math.atan2(-f.x, -f.z)); cp.copy(st.pos).add(ct); const h = Math.max(world.height(cp.x, cp.z), 0) + 3; if (cp.y < h) cp.y = h; cam.position.copy(cp); cam.up.set(0, 1, 0); cl.crossVectors(ct, cam.up).normalize(); cam.lookAt(P1.copy(st.pos).addScaledVector(cl, innerWidth > 900 ? 6.5 : 0)); camFov = 50;
+  } else if (G.dead > 0 && G.wreck) { // ujęcie katastrofy: kamera wyhamowuje, unosi się i śledzi wrak
+    const w = G.wreck.focus, d = cc.pos.distanceTo(w); cc.vel.multiplyScalar(Math.exp(-dt * 2.1)); if (d > 62) cc.vel.addScaledVector(P1.subVectors(w, cc.pos).normalize(), dt * (d - 62) * 2.2); if (d < 36) cc.vel.addScaledVector(P1.subVectors(cc.pos, w).normalize(), dt * 95); cc.vel.y += dt * 6; cc.pos.addScaledVector(cc.vel, dt); const h = Math.max(world.height(cc.pos.x, cc.pos.z), 0) + 4; if (cc.pos.y < h) { cc.pos.y = h; cc.vel.y = Math.max(cc.vel.y, 3); } cc.look.lerp(w, 1 - Math.exp(-dt * 7)); cam.position.copy(cc.pos); cam.up.set(0, 1, 0); cam.lookAt(cc.look); camFov = lerp(camFov, 58, 1 - Math.exp(-dt * 2));
   } else if (G.view === 1 && !G.dead) { near = .25; cam.position.set(0, 1.0, -6.5).applyQuaternion(st.q).add(st.pos); cam.quaternion.copy(st.q); if (back) cam.rotateY(Math.PI); camFov = lerp(camFov, 82 + (v - 200) * .09, 1 - Math.exp(-dt * 4)); }
   else {
-    const far = G.view === 2, lag = clamp((v - (G.vs = lerp(G.vs ?? v, v, 1 - Math.exp(-dt * 1.6)))) * .11, -2.5, 7), D = (far ? 27 : 15.5) + lag, H = far ? 6.5 : 3.7; cu.set(0, 1, 0).applyQuaternion(st.q); ct.copy(st.pos).addScaledVector(f, back ? D : -D).addScaledVector(cu, H * .45); ct.y += H * .55; if (camInit) { cp.copy(ct).sub(st.pos); camInit = false; camCut = true; G.vs = v; } ct.sub(st.pos); cp.lerp(ct, 1 - Math.exp(-dt * 6.5)); if (cp.lengthSq() > 1) cp.setLength(Math.max(cp.length(), ct.length() * .95)); cam.position.copy(st.pos).add(cp); const h = Math.max(world.height(cam.position.x, cam.position.z), 0) + 1.6; if (cam.position.y < h) cam.position.y = h;
-    const bank = Math.atan2(P1.set(1, 0, 0).applyQuaternion(st.q).y, cu.y); camRoll = lerp(camRoll, clamp(bank, -1.6, 1.6) * .34, 1 - Math.exp(-dt * 5)); cam.up.set(0, 1, 0); cl.copy(st.pos).addScaledVector(f, back ? -30 : 40).addScaledVector(cu.set(0, 1, 0), 1.6); cam.lookAt(cl); cam.rotateZ(back ? 0 : camRoll); camFov = lerp(camFov, 74 + clamp((v - 200) / 190, 0, 1) * 21 + me.ab * 5, 1 - Math.exp(-dt * 3));
+    const far = G.view === 2, lag = clamp((v - (G.vs = lerp(G.vs ?? v, v, 1 - Math.exp(-dt * 1.6)))) * .11, -2.5, 7), D = (far ? 27 : 15.5) + lag, H = far ? 6.5 : 3.7; cu.copy(st.up); ct.copy(st.pos).addScaledVector(f, back ? D : -D).addScaledVector(cu, H * .45); ct.y += H * .55; if (camInit) { cp.copy(ct).sub(st.pos); camInit = false; camCut = true; G.vs = v; } ct.sub(st.pos); cp.lerp(ct, 1 - Math.exp(-dt * 6.5)); if (cp.lengthSq() > 1) cp.setLength(Math.max(cp.length(), ct.length() * .95)); cam.position.copy(st.pos).add(cp); const h = Math.max(world.height(cam.position.x, cam.position.z), 0) + 1.6; if (cam.position.y < h) cam.position.y = h;
+    const bank = Math.atan2(P1.set(1, 0, 0).applyQuaternion(st.q).y, cu.y); { const w = 6.2, e = Math.exp(-w * dt), to = clamp(bank, -1.6, 1.6) * .46, d = camRoll - to, c = (G.crv ?? 0) + w * d; camRoll = to + (d + c * dt) * e; G.crv = ((G.crv ?? 0) - w * c * dt) * e; } cam.up.set(0, 1, 0); cl.copy(st.pos).addScaledVector(f, back ? -30 : 40).addScaledVector(cu.set(0, 1, 0), 1.6); cam.lookAt(cl); cam.rotateZ(back ? 0 : camRoll); camFov = lerp(camFov, 74 + clamp((v - 200) / 190, 0, 1) * 21 + me.ab * 5, 1 - Math.exp(-dt * 3));
   }
   G.shake = Math.max(0, (G.shake ?? 0) - dt * 1.6); const sh = G.shake * .5 + (flying && G.mode === 'fly' && !G.dead ? me.ab * .028 + clamp(1 - flight.near / 20, 0, 1) * .07 + flight.scrape * .16 : 0); if (flying && !G.dead) { const a = clamp((v - 170) / 230, 0, 1.2) * (.0016 + clamp(1 - (st.pos.y - 8) / 30, 0, 1) * .0022) + sh * .035; cam.rotateX(noise(t * 17, 3) * a * 1.6); cam.rotateY(noise(t * 14, 9) * a * 1.4); cam.rotateZ(noise(t * 11, 21) * a * 1.8); } else if (sh > .001) { cam.rotateX((Math.random() - .5) * sh * .09); cam.rotateY((Math.random() - .5) * sh * .09); }
   if (Math.abs(cam.fov - camFov) > .02 || cam.near !== near) { cam.fov = camFov; cam.near = near; cam.updateProjectionMatrix(); } cam.updateMatrixWorld();
 }
 
 // ---- pętla ----------------------------------------------------------------
-let last = 0, sendT = 0, line = 0, fpsT = 0, fpsN = 0; const TIP = [new V3(-6.5, 0, 4.6), new V3(6.5, 0, 4.6)], tip = new V3();
-function trail(o, pose, dt, vis) { const k = vis ? clamp((Math.abs(pose.n) - 4.5) / 6, 0, 1) * .55 + (o.ab ? .10 : .03) : 0; o.tr.forEach((q, i) => q.update(dt, tip.copy(TIP[i]).applyQuaternion(pose.q).add(pose.pos), k, cam.position)); }
+let last = 0, sendT = 0, line = 0, fpsT = 0, fpsN = 0; const tip = new V3();
+function trail(o, pose, dt, vis) { const k = vis ? clamp((Math.abs(pose.n) - 4.5) / 6, 0, 1) * .55 + (o.ab ? .10 : .03) : 0; o.tr.forEach((q, i) => q.update(dt, tip.copy(o.jet.tips[i]).applyQuaternion(pose.q).add(pose.pos), k, cam.position)); }
+/** Stożek pary przy przekraczaniu bariery dźwięku. */
+const cone = { t: 9, make() { const g = new THREE.CylinderGeometry(1.2, 9.5, 5.5, 48, 12, true).rotateX(-Math.PI / 2); this.m = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { a: { value: 0 }, tNoise: world.uni.tNoise, time: world.uni.time }, vertexShader: 'varying vec2 v; varying float e; void main(){ v = uv; vec4 p = modelViewMatrix * vec4(position, 1.); e = abs(dot(normalize(normalMatrix * normal), normalize(-p.xyz))); gl_Position = projectionMatrix * p; }', fragmentShader: 'varying vec2 v; varying float e; uniform float a, time; uniform sampler2D tNoise; void main(){ float n = texture2D(tNoise, vec2(v.x * 3., v.y * .5 + time * 1.7)).r; float k = smoothstep(0., .5, v.y) * smoothstep(1., .8, v.y); gl_FragColor = vec4(vec3(1.25), a * k * (.25 + n) * (1. - e * .6)); }' })); this.m.renderOrder = 5; scene.add(this.m); }, update(dt) { this.t += dt; const m = this.m; m.visible = this.t < 1.1 && !G.dead; if (!m.visible) return; m.position.copy(me.pose.pos); m.quaternion.copy(me.pose.q); const k = this.t / 1.1; m.scale.setScalar(.8 + k * .5); m.material.uniforms.a.value = Math.sin(Math.min(1, k * 1.15) * Math.PI) * .75; } };
 let camCut = false, lastS = 0;
 /** Szum przelatującej obok przeszkody lub bramki. */
 function passing(v) { const q = G.total; if (flying && G.mode === 'fly' && !G.dead && q > lastS && q - lastS < 60) { const a = T.wrap(lastS), b = a + (q - lastS); for (const it of course.items) { const m = (it.a + it.b) / 2; if (m > a && m <= b) snd.whoosh(it.kind === 'tunnel' ? 1.6 : 1.1, v); } for (const g of course.gates) if (g.s > a && g.s <= b) snd.whoosh(.55, v); } lastS = q; }
 function wake(p, v) { const h = Math.max(0, world.height(p.x, p.z)), gap = p.y - h; if (gap > 17) return; P1.copy(p).addScaledVector(v, -.045); P1.y = h + .4; if (h < .2) { parts.spray(P1, v); if (gap < 9) parts.spray(P1, v); } else parts.dust(P1, v, 1 - gap / 20); }
 function tick(dt, ms = performance.now()) {
   const now = ms / 1000 + net.off, rt = room && G.raceSeed ? now - room.startAt : 0; course.update(now);
-  if (G.mode === 'attract') { line += 190 * dt; linePose(line, 190, 0, 4, me.pose); me.ab = 0; }
-  else if (G.mode === 'form') { const s = G.gridS + Math.min(0, rt) * FORM_V; G.total = s; linePose(s, FORM_V, G.gridU, G.gridY, me.pose); me.ab = 0; if (rt >= 0) { course.lineAt(G.gridS, lo); flight.reset(T.wrap(G.gridS), lo.u + G.gridU, lo.y + G.gridY, 200); G.mode = 'fly'; G.total = G.gridS; G.lap = 0; G.lapAt = 0; G.ghost = 1.2; G.streak = 0; syncGate(); camInit = true; } }
-  else if (G.mode === 'auto') { me.line += 200 * dt; G.total = me.line; linePose(me.line, 200, 0, 6, me.pose); me.ab = 0; }
-  else if (G.dead > 0) { if ((G.dead -= dt) <= 0) respawn(false); }
+  if (G.mode === 'attract') { line += 190 * dt; linePose(line, 190, 0, 4, me.pose, dt); me.ab = 0; }
+  else if (G.mode === 'form') { const s = G.gridS + Math.min(0, rt) * FORM_V; G.total = s; linePose(s, FORM_V, G.gridU, G.gridY, me.pose, dt); me.ab = 0; if (rt >= 0) { course.lineAt(G.gridS, lo); flight.reset(T.wrap(G.gridS), lo.u + G.gridU, lo.y + G.gridY, 200); G.mode = 'fly'; G.total = G.gridS; G.lap = 0; G.lapAt = 0; G.ghost = 1.2; G.streak = 0; syncGate(); camInit = true; } }
+  else if (G.mode === 'auto') { me.line += 200 * dt; G.total = me.line; linePose(me.line, 200, 0, 6, me.pose, dt); me.ab = 0; }
+  else if (G.dead > 0) { G.wreckT += dt; if ((G.dead -= dt) <= 0) { G.wreck = null; respawn(false); } }
   else { // fizyka stałym krokiem
     if (flying && !G.ai) readInput(flight.input); else { const I = flight.input, look = flight.speed * .6; course.lineAt(flight.pro.s + look, lo); const p = place(flight.pro.s + look, lo.u, lo.y, P1).sub(flight.pos), a = Math.atan2(p.x * -flight.vel.z + p.z * flight.vel.x, p.x * flight.vel.x + p.z * flight.vel.z); I.x = clamp(a * 3.2, -1, 1); I.y = clamp(Math.atan2(p.y, Math.hypot(p.x, p.z)) / .72 * 1.6, -1, 1); I.ab = G.ai && Math.abs(a) < .07 && flight.fuel > 8 ? 1 : 0; I.yaw = 0; I.brake = Math.abs(a) > .35 ? 1 : 0; }
     let draft = 0; for (const o of [...others.values(), ...bots]) { if (!o.jet.group.visible) continue; P1.subVectors(o.pose.pos, flight.pos); const d = P1.length(); if (d > 14 && d < 190 && P1.dot(flight.vel) / (d * flight.speed) > .985) draft = 1; } G.draft = draft; G.ghost = Math.max(0, G.ghost - dt);
@@ -218,15 +230,16 @@ function tick(dt, ms = performance.now()) {
     if (flight.near < 13) flight.fuel = Math.min(100, flight.fuel + dt * 7); if (draft) flight.fuel = Math.min(100, flight.fuel + dt * 4); if (flight.scrapeAt) { flight.wet ? parts.spray(flight.scrapeAt, flight.vel) : parts.sparks(flight.scrapeAt, flight.vel); if (Math.random() < .3) snd.tone(120, .1, .06, 'sawtooth', 70); flight.scrapeAt = null; } wake(flight.pos, flight.vel);
     if (r && G.mode === 'fly') crash(); if (G.mode === 'fly') { const p = me.pose; p.pos.copy(flight.pos); p.vel.copy(flight.vel); p.acc.copy(flight.acc); p.q.copy(flight.q); p.up.copy(flight.up); p.n = flight.n; me.ab = flight.ab; }
   }
-  for (const o of others.values()) o.update(dt, now); if (room && G.raceSeed) for (const b of bots) { b.update(rt); b.jet.group.visible = true; const p = b.jet.group; p.position.copy(b.pose.pos); p.quaternion.copy(b.pose.q); }
+  for (const o of others.values()) o.update(dt, now); if (room && G.raceSeed) for (const b of bots) { b.update(rt, dt); b.jet.group.visible = true; const p = b.jet.group; p.position.copy(b.pose.pos); p.quaternion.copy(b.pose.q); }
   camera(dt, performance.now() / 1000);
   const vis = !(G.view === 1 && flying && G.mode !== 'attract') || G.dead > 0; me.jet.group.position.copy(me.pose.pos); me.jet.group.quaternion.copy(me.pose.q); if (!G.dead) me.jet.group.visible = !(G.ghost > 0 && flying && Math.floor(performance.now() / 90) % 2) ; const t = now % 1000;
-  me.jet.update(dt, t, { ab: me.ab, n: me.pose.n, roll: flight.roll, pitch: flight.pitch }); trail(me, me.pose, dt, !G.dead && vis);
-  for (const o of [...others.values(), ...bots]) { if (o.at) { o.jet.group.position.copy(o.pose.pos); o.jet.group.quaternion.copy(o.pose.q); if (o.dead && !o.wasDead) { parts.boom(o.pose.pos, o.pose.vel); snd.boom(clamp(200 / o.pose.pos.distanceTo(cam.position), 0, .8)); } o.wasDead = o.dead; } o.jet.update(dt, t, { ab: o.ab, n: o.pose.n }); trail(o, o.pose, dt, o.jet.group.visible); }
-  parts.update(dt, renderer.domElement.height); world.update(cam.position, t, detail);
+  me.jet.update(dt, t, { ab: me.ab, n: me.pose.n, yaw: G.mode === 'fly' ? flight.input.yaw : 0, brake: G.mode === 'fly' && flight.input.brake, dist: cam.position.distanceTo(me.pose.pos) }); trail(me, me.pose, dt, !G.dead && vis);
+  for (const o of [...others.values(), ...bots]) { if (o.at) { o.jet.group.position.copy(o.pose.pos); o.jet.group.quaternion.copy(o.pose.q); if (o.dead && !o.wasDead) { emit('rcrash', { name: o.name, pos: o.pose.pos.clone() }); if (o.pose.pos.distanceTo(cam.position) < 2500) wrecks.spawn(o.jet, o.pose.pos, o.pose.q, o.lastVel ?? o.pose.vel, { normal: world.normal(o.pose.pos.x, o.pose.pos.z, new V3()), vol: clamp(220 / o.pose.pos.distanceTo(cam.position), 0, .8) }); } o.wasDead = o.dead; } o.jet.update(dt, t, { ab: o.ab, n: o.pose.n, dist: cam.position.distanceTo(o.pose.pos) }); trail(o, o.pose, dt, o.jet.group.visible); }
+  const slow = G.wreck ? lerp(.32, 1, clamp((G.wreckT - .55) / .9, 0, 1)) : 1; wrecks.update(dt, slow); parts.update(dt * (G.dead > 0 ? slow : 1)); world.update(cam.position, t, detail);
   sun.target.position.copy(me.pose.pos).addScaledVector(P1.copy(me.pose.vel).normalize(), 130); const tx = 460 / sun.shadow.mapSize.x * 8; for (const k of ['x', 'y', 'z']) sun.target.position[k] = Math.round(sun.target.position[k] / tx) * tx; sun.position.copy(sun.target.position).addScaledVector(SUN, 600);
+  const mach = flight.speed / 343; if (G.mode === 'fly' && !G.dead) { if (mach > 1.01 && !G.super) { G.super = true; emit('mach', { on: true }); note('Bariera dźwięku!', 1.4); snd.sonic ? snd.sonic(1) : snd.boom(.45); G.shake = .5; cone.t = 0; } else if (mach < .97) G.super = false; } cone.update(dt);
   const s = me.speed(), u = view.mat.uniforms; u.red.value = lerp(u.red.value, flying && G.mode === 'fly' ? clamp((flight.n - 12.5) / 5, 0, .6) : 0, dt * 3); view.dt = dt; view.shutter = flying ? 1 / 55 : 1 / 120;
-  view.jets = [...(vis || G.dead > 0 ? [me.jet.group] : [])]; for (const o of [...others.values(), ...bots].filter(o => o.jet.group.visible).sort((a, b) => a.pose.pos.distanceToSquared(cam.position) - b.pose.pos.distanceToSquared(cam.position))) view.jets.push(o.jet.group); if (camCut) { view.reset(); camCut = false; }
+  view.jets = [...(vis && !G.dead ? [me.jet.group] : [])]; for (const o of [...others.values(), ...bots].filter(o => o.jet.group.visible).sort((a, b) => a.pose.pos.distanceToSquared(cam.position) - b.pose.pos.distanceToSquared(cam.position))) view.jets.push(o.jet.group); if (camCut) { view.reset(); camCut = false; }
   streaks.update(cam, me.pose.vel, flying && !G.dead ? clamp((s - 150) / 230, 0, 1) * .24 : 0, cam.aspect); passing(s);
   if ((sendT += dt) > .045 && G.mode !== 'attract') { sendT = 0; const p = me.pose, live = G.dead > 0 ? 0 : 1, r = (v, d) => +(v * (d < 0 ? live : 1)).toFixed(Math.abs(d)); net.send({ t: 's', d: [r(p.pos.x, 2), r(p.pos.y, 2), r(p.pos.z, 2), r(p.vel.x, -2), r(p.vel.y, -2), r(p.vel.z, -2), r(p.acc.x, -1), r(p.acc.y, -1), r(p.acc.z, -1), r(p.q.x, 4), r(p.q.y, 4), r(p.q.z, 4), r(p.q.w, 4), r(G.total, 1), (me.ab ? 1 : 0) | (G.dead > 0 ? 2 : 0), r(now, 3)] }); }
   const near = [...others.values(), ...bots].filter(o => o.jet.group.visible).map(o => { P1.subVectors(o.pose.pos, cam.position); const d = P1.length() || 1, vr = P1.dot(ct.subVectors(o.pose.vel, me.pose.vel)) / d; return { d, vr, ab: o.ab, pan: clamp(P1.dot(cl.set(1, 0, 0).applyQuaternion(cam.quaternion)) / d, -1, 1) }; }).sort((a, b) => a.d - b.d); snd.update({ speed: s, ab: me.ab, n: me.pose.n, near: flight.near, alive: !G.dead }, near);
@@ -243,11 +256,11 @@ const bar = (f, t) => { $('bar').style.width = f * 100 + '%'; if (t) $('flytext'
 async function boot() {
   await Promise.race([document.fonts.load('900 40px "Saira Condensed"'), new Promise(r => setTimeout(r, 2500))]).catch(() => {});
   setQuality(set.qual === 'auto' ? 2 : +set.qual); await world.build(bar, quality === 0); scene.add(world.group); bar(.92, 'Stawiam przeszkody'); await new Promise(r => setTimeout(r)); course = new Course(world); scene.add(course.group); world.roofs(course.items.filter(i => i.kind === 'tunnel').map(i => ({ ...i.shapes[0] })));
-  bar(.95, 'Maluję odrzutowce'); await new Promise(r => setTimeout(r)); await jets.load(world); scene.environment = world.environment(renderer); scene.environmentIntensity = .75; parts = new Particles(scene, jets.puff); streaks = new Streaks(scene);
-  flight = new Flight(world, course); me = { jet: jets.make(set.color, 1), num: 1, pose: mkPose(), tr: trails(), ab: 0, line: 0, speed: () => me.pose.vel.length(), pos: () => me.pose.pos }; scene.add(me.jet.group); line = T.L * .12;
+  bar(.95, 'Maluję odrzutowce'); await new Promise(r => setTimeout(r)); jets.low = quality === 0; await jets.load(world, set.jet); scene.environment = world.environment(renderer); scene.environmentIntensity = .75; parts = new Fx(scene, world, quality === 0 ? 800 : 1500); streaks = new Streaks(scene);
+  flight = new Flight(world, course); wrecks = new Wrecks(scene, world, course, jets, parts, snd); cone.make(); flight.setJet(JETS[set.jet], jets.types[set.jet].meta); me = { jet: jets.make(set.jet, set.color, 1), num: 1, pose: mkPose(), tr: trails(), ab: 0, line: 0, speed: () => me.pose.vel.length(), pos: () => me.pose.pos }; scene.add(me.jet.group); line = T.L * .12;
   bar(.98, 'Rozgrzewam silniki'); await new Promise(r => setTimeout(r)); linePose(line, 190, 0, 4, me.pose); camera(.016, 0); if (renderer.compileAsync) await Promise.race([renderer.compileAsync(scene, cam), new Promise(r => setTimeout(r, 9000))]);
   net = new Net({ room: onRoom, snap: m => { for (const id in m.p) others.get(+id)?.push(m.p[id]); }, bye: m => { const o = others.get(m.id); if (o) { o.dispose(); others.delete(m.id); } }, full: () => note('Serwer jest pełny', 9), link: ok => { if (!ok) { $('online').textContent = 'Brak połączenia z serwerem'; for (const o of others.values()) o.dispose(); others.clear(); } } });
   ready = true; loadExtras(); hello(); $('fly').disabled = false; $('flytext').textContent = 'Leć'; last = performance.now(); requestAnimationFrame(frame);
-  if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) window.gra = { linePose, mkPose, V3, G, T, world, course, flight, me, others, net, set, renderer, cam, tick, composer, view, keys: key, get bots() { return bots; }, get room() { return room; }, setQuality, scene }; // podgląd do testów
+  if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) window.gra = { wrecks, jets, pickJet, crash,  linePose, mkPose, V3, G, T, world, course, flight, me, others, net, set, renderer, cam, tick, composer, view, keys: key, get bots() { return bots; }, get room() { return room; }, setQuality, scene }; // podgląd do testów
 }
 boot().catch(e => { console.error(e); $('flytext').textContent = 'Nie udało się wczytać gry'; $('online').textContent = String(e?.message ?? e); });

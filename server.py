@@ -25,7 +25,7 @@ now = lambda: time.monotonic()
 
 def asset_version():
     """Skrót stanu katalogu assets: zmiana pliku zmienia adresy, więc kopie w pamięci podręcznej są zawsze aktualne."""
-    return hashlib.sha1(repr(sorted((f.name, f.stat().st_size, f.stat().st_mtime_ns) for f in (ROOT / "assets").iterdir())).encode()).hexdigest()[:10]
+    return hashlib.sha1(repr(sorted((f.name, f.stat().st_size, f.stat().st_mtime_ns) for f in (ROOT / "assets").rglob("*") if f.is_file())).encode()).hexdigest()[:10]
 
 
 class Socket:

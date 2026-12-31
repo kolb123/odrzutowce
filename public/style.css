@@ -20,6 +20,7 @@ label,legend{font-size:14px;color:rgba(255,250,240,.8);padding:0}
 input:not([type=checkbox]),select{width:100%;height:44px;padding:0 12px;border:1px solid var(--line);border-radius:6px;background:#2b211b;font-size:16px;color:var(--ink)}
 input:not([type=checkbox]){user-select:text;-webkit-user-select:text}
 fieldset{border:0;margin:0;padding:0}legend{margin-bottom:6px}
+#jet{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;gap:6px 10px;align-items:center;text-align:center}#jet button{height:44px;border:1px solid var(--line);border-radius:6px;background:#2b211b;font:800 26px/1 var(--head);cursor:pointer}#jet button:hover{background:#3a2d24}#jname{display:block;font:800 30px/1 var(--head)}#jinfo{display:block;font-size:13px;line-height:1.25;margin-top:3px;color:rgba(255,250,240,.8)}#jstats{grid-column:1/-1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}#jstats div{font-size:13px;text-align:left}#jstats i{display:block;height:5px;border-radius:2px;background:linear-gradient(90deg,var(--hot) var(--v),rgba(255,245,225,.2) var(--v))}
 #colors{display:grid;grid-template-columns:repeat(8,1fr);gap:6px}
 #colors button{height:44px;border:0;border-radius:6px;background:var(--c);cursor:pointer;box-shadow:inset 0 0 0 1px rgba(255,255,255,.22)}
 #colors button[aria-pressed=true]{box-shadow:inset 0 0 0 3px #14100e,0 0 0 3px var(--ink)}
@@ -43,6 +44,7 @@ fieldset{border:0;margin:0;padding:0}legend{margin-bottom:6px}
 #map{position:absolute;left:20px;bottom:18px;width:190px;height:190px}
 #gauge{position:absolute;left:50%;bottom:24px;transform:translateX(-50%);width:330px;text-align:center}
 #spd b{font-size:78px}#spd span{font:600 22px var(--head);margin-left:8px}
+#mach{font:600 15px Saira,sans-serif;font-style:normal;margin-left:10px;opacity:.85}#mach.on{color:var(--hot);opacity:1}
 #fuel{height:10px;border-radius:3px;margin-top:8px;background:rgba(20,15,12,.6);overflow:hidden;box-shadow:0 0 0 1px rgba(255,245,225,.35)}#fuel i{display:block;height:100%;width:100%;transform-origin:0 50%;background:var(--hot)}#fuel.low i{background:var(--red)}
 #sub{display:flex;justify-content:space-between;font-size:15px;margin-top:5px}#abt.on{color:var(--hot)}#gee.hi{color:#ffb39f}
 #fpm{position:absolute;left:0;top:0;width:18px;height:18px;margin:-9px;border:2px solid var(--ink);border-radius:50%;opacity:.8}#fpm::before,#fpm::after{content:"";position:absolute;top:6px;width:12px;height:2px;background:var(--ink)}#fpm::before{right:16px}#fpm::after{left:16px}

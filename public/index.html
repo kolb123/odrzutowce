@@ -20,7 +20,7 @@
   <ol id="board"></ol>
   <canvas id="map" width="380" height="380"></canvas>
   <div id="gauge">
-    <div id="spd"><b id="speed">0</b><span>km/h</span></div>
+    <div id="spd"><b id="speed">0</b><span>km/h</span><em id="mach"></em></div>
     <div id="fuel"><i></i></div>
     <div id="sub"><span id="alt"></span><span id="gee"></span><span id="abt">Dopalacz</span></div>
   </div>
@@ -43,6 +43,7 @@
   <header><h1>Kanion 900</h1><p>Wyścigi odrzutowców tuż nad dnem kanionu.</p></header>
   <form id="form">
     <div class="row"><label for="name">Twój pseudonim</label><input id="name" maxlength="16" autocomplete="off" spellcheck="false" placeholder="Pilot"></div>
+    <div id="jet"><button type="button" id="jprev" aria-label="Poprzedni odrzutowiec">‹</button><div aria-live="polite"><b id="jname"></b><small id="jinfo"></small></div><button type="button" id="jnext" aria-label="Następny odrzutowiec">›</button><div id="jstats"></div></div>
     <fieldset><legend>Kolor maszyny</legend><div id="colors"></div></fieldset>
     <div class="two">
       <div class="row"><label for="ctl">Sterowanie</label><select id="ctl"><option value="keys">Klawiatura</option><option value="mouse">Mysz</option></select></div>

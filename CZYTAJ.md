@@ -15,14 +15,16 @@ Potrzebny jest Python 3.10+ i internet (silnik Three.js oraz czcionki wczytują 
 ## Zasady
 
 - Przelot między pylonami bramki dodaje paliwa do dopalacza. Lot tuż przy skale i w strumieniu za rywalem też.
-- Hamulec zacieśnia zakręt. Lekkie otarcie o skałę wybacza, mocne uderzenie cofa na trasę.
+- Cztery maszyny do wyboru w menu: Jastrząb, Husarz, Wicher i Grom. Różnią się lekko prędkością, zwrotnością i przyspieszeniem.
+- Hamulec zacieśnia zakręt. Lekkie otarcie o skałę wybacza, mocne uderzenie rozbija maszynę; ujęcie katastrofy pominiesz spacją.
 - Nie wylatuj ponad krawędź kanionu: po 4,5 s maszyna wraca na trasę.
 
 ## Pliki
 
 - `server.py`: serwer, zasady wyścigu, przekazywanie pozycji
 - `public/js/terrain.js`: tor, kolejność przeszkód (`PLAN`) i kształt kanionu; `world.js`: skały, niebo, woda, rośliny; `obstacles.js`: przeszkody
-- `public/js/flight.js`: model lotu; `jet.js`: wygląd maszyny; `main.js`: gra, kamera, HUD; `post.js`: rozmycie ruchu i pył
-- `tools/make_jet.py`: skrypt Blendera, który tworzy `public/assets/jet.glb`; `prep_*.py`: skrypty, które z materiałów Poly Haven zrobiły lekkie pliki gry
+- `public/js/flight.js`: model lotu; `jet.js`: odrzutowce (lista `JETS`); `crash.js`: wybuchy i wraki; `main.js`: gra, kamera, HUD; `post.js`: rozmycie ruchu i pył
+- `public/js/extras.js`, `social.js`: miejsca na dodatkowe moduły, podział pracy jest w `PROMPTY.md`
+- `tools/jets.py`, `jetkit.py`, `bake_jet.py`: skrypty Blendera, które modelują odrzutowce i malują tekstury; `prep_*.py`: skrypty, które z materiałów Poly Haven zrobiły lekkie pliki gry
 
 Tekstury, niebo, rośliny i głazy: Poly Haven (polyhaven.com), licencja CC0.

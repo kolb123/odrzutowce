@@ -1,114 +1,103 @@
-// Wygląd odrzutowca: materiały, malowanie, dopalacz, smugi, wybuchy.
+// Odrzutowce: wczytywanie modeli, materiały, ruchome powierzchnie sterowe, dopalacz, smugi.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { rng, asset } from './world.js';
+import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
+import { asset, noise, rng } from './world.js';
 
-export const COLORS = [['Szkarłat', '#d3201f'], ['Kobalt', '#1450d2'], ['Limonka', '#a6d11a'], ['Pomarańcz', '#f26a12'], ['Turkus', '#0fb0a8'], ['Fiolet', '#6b2fc4'], ['Biel', '#f1f0ea'], ['Grafit', '#1d2126']];
-
-/** Wspólna tekstura: RGB = poszycie, A = 1 - maska koloru gracza. UV jak w make_jet.py. */
-function skinTexture() {
-  const S = 2048, mk = () => { const c = document.createElement('canvas'); c.width = c.height = S; return c; };
-  const base = mk(), mask = mk(), rough = mk(), a = base.getContext('2d'), m = mask.getContext('2d'), h = rough.getContext('2d'), r = rng(3);
-  const X = y => (y + 10) / 20 * S, Yt = x => S - (.32 + .68 * (x + 7) / 14) * S, Ys = z => S - .32 * (z + 1.6) / 6 * S; // metry -> piksele
-  a.fillStyle = '#7b8389'; a.fillRect(0, 0, S, S); h.fillStyle = '#8c8c8c'; h.fillRect(0, 0, S, S); m.fillStyle = '#000'; m.fillRect(0, 0, S, S);
-  const poly = (c, f, col, pts) => { c.fillStyle = col; c.beginPath(); pts.forEach(([y, x], i) => c[i ? 'lineTo' : 'moveTo'](X(y), f(x))); c.closePath(); c.fill(); };
-  // ciemniejsze pola kamuflażu i jasny spód boków
-  for (const e of [-1, 1]) {
-    poly(a, Yt, '#6d767e', [[2.4, e * 1.1], [-.6, e * 3.6], [-2.6, e * 3.2], [-4.6, e * 1.3], [-3, e * .3], [1, e * .4]]);
-    poly(a, Yt, '#6d767e', [[-2.4, e * 5], [-2.9, e * 6.8], [-4.6, e * 6.8], [-4.5, e * 4.7]]);
-    poly(a, Yt, '#6d767e', [[-6.6, e * 2.2], [-7.6, e * 4.6], [-9.2, e * 4.6], [-8.4, e * 2]]);
-  }
-  poly(a, Ys, '#8f969b', [[10, -1.6], [10, -.35], [-9, -.3], [-9, -1.6]]); poly(a, Ys, '#3d4349', [[8.9, -.6], [10.8, -.6], [10.8, .4], [9.1, .4]]); poly(a, Yt, '#3d4349', [[8.9, -.6], [10, -.6], [10, .6], [9.1, .6]]);
-  poly(a, Yt, '#2b2f34', [[9.0, -.32], [7.2, -.42], [7.2, .42], [9.0, .32]]); // matowy pas przed kabiną
-  // kolor gracza: grzbiet, pasy na skrzydłach, stateczniki, nos
-  const W = '#fff'; poly(m, Yt, W, [[2.6, -.30], [-8.6, -.62], [-8.6, .62], [2.6, .30]]); poly(m, Yt, W, [[7.0, -.7], [6.5, -.8], [6.5, .8], [7.0, .7]]);
-  for (const e of [-1, 1]) { poly(m, Yt, W, [[1.2, e * 2.5], [-1.05, e * 4.85], [-4.6, e * 4.85], [-4.6, e * 4.0], [-1.4, e * 2.5]]); poly(m, Yt, W, [[-1.5, e * 5.25], [-2.2, e * 7], [-5, e * 7], [-4.6, e * 5.25]]); poly(m, Yt, W, [[-6.2, e * 2.9], [-7.6, e * 4.4], [-9.3, e * 4.4], [-8.9, e * 2.9]]); }
-  poly(m, Ys, W, [[-3, 1.0], [-8, 1.0], [-8, 4], [-4, 4]]); poly(m, Ys, W, [[8.5, -.16], [3.4, .16], [3.4, -.24], [8.5, -.36]]);
-  // linie podziału blach, nity
-  const grooves = [], line = (f, p, w = 1.4, al = .5) => { grooves.push([p.map(([y, x]) => [X(y), f(x)]), w + .8, Math.min(1, al * 1.6)]); for (const [c, col] of [[a, `rgba(28,32,36,${al})`], [h, `rgba(210,210,210,${al})`]]) { c.strokeStyle = col; c.lineWidth = w; c.beginPath(); p.forEach(([y, x], i) => c[i ? 'lineTo' : 'moveTo'](X(y), f(x))); c.stroke(); } };
-  for (let y = -8.4; y < 9.5; y += .62 + r() * .5) { line(Yt, [[y, -1.1], [y, 1.1]], 1.3, .42); line(Ys, [[y, -1.2], [y, 1.1]], 1.3, .42); }
-  for (const e of [-1, 1]) {
-    for (const x of [.55, 1.05, 1.36, 2.1]) line(Yt, [[3.2, e * x], [-7, e * x]], 1.4, .45);
-    line(Yt, [[-3.55, e * 2.1], [-3.6, e * 6.2]], 3, .8); line(Yt, [[-3.55, e * 4.2], [-4.5, e * 4.2]], 3, .8); line(Yt, [[.95, e * 2.4], [-2.55, e * 6.1]], 2.4, .7);
-    for (const x of [2.8, 3.5, 4.9, 5.7]) line(Yt, [[1.5 - (x - 2) * .95, e * x], [-3.55, e * x]], 1.2, .38); for (const y of [-.6, -1.6, -2.6]) line(Yt, [[y, e * 2.1], [y - .35, e * (2.6 + (-y) * 1.15 + .9)]], 1.2, .38);
-    for (let k = 0; k < 9; k++) { const y = 1 - r() * 6, x = e * (1.2 + r() * 2.6), q = .16 + r() * .22; line(Yt, [[y, x], [y - q, x], [y - q, x + q * .8], [y, x + q * .8], [y, x]], 1.2, .5); }
-  }
-  line(Ys, [[-6.2, .5], [-7.15, 3.2]], 2.6, .75); line(Ys, [[-4.4, 1.35], [-7.6, 1.35]], 1.2, .4); line(Ys, [[-5.3, 2.3], [-7.6, 2.3]], 1.2, .4); for (const z of [-.75, -.2, .32]) line(Ys, [[7, z], [-7, z]], 1.1, .36);
-  a.fillStyle = 'rgba(25,28,32,.35)'; for (let i = 0; i < 5200; i++) { const t = r() < .65; a.fillRect(X(Math.round(r() * 60 - 30) * .3), t ? Yt(r() * 13 - 6.5) : Ys(r() * 4 - 1), 1.6, 1.6); }
-  // zacieki, okopcenie przy dyszach, wytarta farba
-  for (let i = 0; i < 520; i++) { const x = X(r() * 18 - 9), y = r() * S, l = 30 + r() * 170, g = a.createLinearGradient(x, 0, x - l, 0), d = r() < .6; g.addColorStop(0, d ? 'rgba(35,30,26,.17)' : 'rgba(215,222,228,.15)'); g.addColorStop(1, 'rgba(0,0,0,0)'); a.fillStyle = g; a.fillRect(x - l, y, l, 2 + r() * 7); }
-  for (const f of [Yt, Ys]) { const g = a.createLinearGradient(X(-7.2), 0, X(-4.6), 0); g.addColorStop(0, 'rgba(26,22,20,.62)'); g.addColorStop(1, 'rgba(26,22,20,0)'); a.fillStyle = g; if (f === Yt) for (const e of [-1, 1]) a.fillRect(X(-9), Yt(e * 1.36 + .62), X(-4.6) - X(-9), Yt(0) - Yt(1.24)); else a.fillRect(X(-9), Ys(.75), X(-4.6) - X(-9), Ys(-.75) - Ys(.75)); }
-  for (let i = 0; i < 900; i++) { const g = 120 + r() * 60 | 0; h.fillStyle = `rgba(${g},${g},${g},.12)`; h.beginPath(); h.arc(r() * S, r() * S, 6 + r() * 60, 0, 7); h.fill(); }
-  // napisy eksploatacyjne
-  a.fillStyle = 'rgba(30,33,37,.85)'; a.font = '700 15px Arial'; for (const [t, y, x] of [['UWAGA WLOT', 2.9, .15], ['RATUNEK', 5.6, .32], ['NIE STAWAĆ', -1.2, .1]]) a.fillText(t, X(y), Ys(x)); for (const e of [-1, 1]) a.fillText('NIE STAWAĆ', X(-3.3), Yt(e * 3.2));
-  const id = a.getImageData(0, 0, S, S), md = m.getImageData(0, 0, S, S).data, D = id.data; const px = new Uint8Array(S * S * 4);
-  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { const i = (y * S + x) * 4, o = ((S - 1 - y) * S + x) * 4; px[o] = D[i]; px[o + 1] = D[i + 1]; px[o + 2] = D[i + 2]; px[o + 3] = 255 - md[i]; }
-  // wytłoczenia: linie blach i nity jako mapa nierówności
-  const bump = mk(), bc = bump.getContext('2d'); bc.fillStyle = '#fff'; bc.fillRect(0, 0, S, S); for (const [pts, w, al] of grooves) { bc.strokeStyle = `rgba(0,0,0,${al})`; bc.lineWidth = w; bc.beginPath(); pts.forEach(([x, y], i) => bc[i ? 'lineTo' : 'moveTo'](x, y)); bc.stroke(); }
-  bc.fillStyle = 'rgba(0,0,0,.35)'; for (const [pts] of grooves) for (let i = 1; i < pts.length; i++) { const [x0, y0] = pts[i - 1], [x1, y1] = pts[i], L = Math.hypot(x1 - x0, y1 - y0); for (let q = 6; q < L; q += 13) bc.fillRect(x0 + (x1 - x0) * q / L + 4, y0 + (y1 - y0) * q / L + 4, 2, 2); }
-  const t = new THREE.DataTexture(px, S, S); t.colorSpace = THREE.SRGBColorSpace; const q = new THREE.CanvasTexture(rough), bt = new THREE.CanvasTexture(bump);
-  for (const k of [t, q, bt]) { k.wrapS = k.wrapT = THREE.RepeatWrapping; k.minFilter = THREE.LinearMipmapLinearFilter; k.magFilter = THREE.LinearFilter; k.generateMipmaps = true; k.anisotropy = 8; k.needsUpdate = true; }
-  return { map: t, rough: q, bump: bt };
-}
-
-function numberTexture(n) {
-  const c = document.createElement('canvas'); c.width = 256; c.height = 128; const x = c.getContext('2d'); x.font = '900 118px "Saira Condensed", Impact, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = '#fff'; x.fillText(String(n).padStart(2, '0'), 128, 70);
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
-}
+export const COLORS = [['Szkarłat', '#c4161a'], ['Kobalt', '#1450d2'], ['Limonka', '#8fc412'], ['Pomarańcz', '#ea5a0a'], ['Turkus', '#0fa8a0'], ['Fiolet', '#6b2fc4'], ['Biel', '#e9e8e2'], ['Grafit', '#17191d']];
+/** Różnice są niewielkie, żeby wygrywał pilot, a nie maszyna. */
+export const JETS = [
+  { id: 'jastrzab', name: 'Jastrząb', info: 'Lekki i zwrotny, jeden silnik', speed: 1, accel: 1, turn: 1.03, roll: 1.1 },
+  { id: 'husarz', name: 'Husarz', info: 'Trudno wykrywalny, mocno przyspiesza', speed: .985, accel: 1.1, turn: 1, roll: .98 },
+  { id: 'wicher', name: 'Wicher', info: 'Delta z kaczkami, najciaśniej skręca', speed: .985, accel: .97, turn: 1.07, roll: 1.12 },
+  { id: 'grom', name: 'Grom', info: 'Ciężki, dwa silniki, najszybszy', speed: 1.03, accel: 1.03, turn: .96, roll: .88 }];
+const v3 = (x, y, z) => new THREE.Vector3(x, y, z), CDN = 'https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/libs/draco/gltf/';
 
 const FLAME_V = 'varying vec2 vUv; varying vec3 vN, vV; void main(){ vUv = uv; vec4 p = modelViewMatrix * vec4(position, 1.); vN = normalize(normalMatrix * normal); vV = normalize(-p.xyz); gl_Position = projectionMatrix * p; }';
-const FLAME_F = `varying vec2 vUv; varying vec3 vN, vV; uniform float power, time; 
-void main(){ float x = clamp(1. - vUv.y, 0., .999); float edge = pow(abs(dot(normalize(vN + 1e-5), normalize(vV))) + 1e-4, 1.5);
-  float dia = pow(.5 + .5 * cos(x * 6.2831 * 6.5 - .6), 5.) * exp(-x * 4.2) * smoothstep(.02, .1, x);
-  float fl = .88 + .12 * sin(time * 91. + x * 23.) * sin(time * 57.);
-  float body = pow(1. - x, 1.9) * edge; vec3 c = mix(vec3(1., .36, .10), vec3(.42, .50, 1.), smoothstep(.0, .5, x) * .75) * body * .42;
-  c += vec3(1., .72, .42) * dia * edge * 2.2; c += vec3(1., .80, .6) * exp(-x * 15.) * 5. * edge; gl_FragColor = vec4(c * power * fl, 1.); }`;
+const FLAME_F = `varying vec2 vUv; varying vec3 vN, vV; uniform float power, time; uniform sampler2D tNoise;
+void main(){ float x = clamp(1. - vUv.y, 0., .999), edge = pow(abs(dot(normalize(vN + 1e-5), normalize(vV))) + 1e-4, 1.6);
+  float tur = texture2D(tNoise, vec2(vUv.x * 2., x * .7 - time * 2.6)).r, dia = pow(.5 + .5 * cos(x * 6.2831 * 6. - .5), 6.) * exp(-x * 4.6) * smoothstep(.02, .1, x);
+  float body = pow(1. - x, 2.2) * edge * (.55 + .9 * tur); vec3 c = mix(vec3(1., .40, .13), vec3(.40, .46, 1.), smoothstep(0., .45, x) * .7) * body * .62;
+  c += vec3(1., .74, .46) * dia * edge * 1.9; c += vec3(1., .82, .62) * exp(-x * 17.) * 4.5 * edge; gl_FragColor = vec4(c * power * (.9 + .1 * sin(time * 97.)), 1.); }`;
 
 export class JetFactory {
-  async load(world) {
-    const g = await new GLTFLoader().loadAsync(asset('jet.glb')); this.src = g.scene; this.world = world; Object.assign(this, skinTexture());
-    this.std = o => world.patch(new THREE.MeshStandardMaterial(o), o.transparent ? undefined : function jetpart(sh) { sh.fragmentShader = sh.fragmentShader.replace('#include <dithering_fragment>', '#include <dithering_fragment>\ngl_FragColor.a = 0.;'); });
-    this.mats = { glass: this.std({ color: 0x1a130a, metalness: .85, roughness: .05, transparent: true, opacity: .62, envMapIntensity: 1.6 }), metal: this.std({ color: 0x4a443e, metalness: .92, roughness: .42 }), dark: this.std({ color: 0x07080a, roughness: .9 }), pilot: this.std({ color: 0xd8d8d2, roughness: .3 }), navR: new THREE.MeshBasicMaterial({ color: new THREE.Color(7, .15, .1) }), navG: new THREE.MeshBasicMaterial({ color: new THREE.Color(.1, 6, 1) }) };
-    this.flameGeo = new THREE.CylinderGeometry(.44, .06, 1, 28, 24, true).rotateX(-Math.PI / 2).translate(0, 0, .5); // baza przy z=0, płomień do +z
-    const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d'), gr = x.createRadialGradient(64, 64, 0, 64, 64, 64); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(.3, 'rgba(255,255,255,.42)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = gr; x.fillRect(0, 0, 128, 128); this.dot = new THREE.CanvasTexture(c);
-    this.puff = puffTexture();
+  constructor(low) { this.low = low; this.types = []; this.wait = []; }
+  /** Najpierw maszyna gracza, reszta dociąga się w tle. */
+  async load(world, first) {
+    this.world = world; const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d'), gr = x.createRadialGradient(64, 64, 0, 64, 64, 64); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(.3, 'rgba(255,255,255,.42)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = gr; x.fillRect(0, 0, 128, 128); this.dot = new THREE.CanvasTexture(c); this.puff = puffTexture();
+    this.draco = new DRACOLoader().setDecoderPath(CDN); this.loader = new GLTFLoader().setDRACOLoader(this.draco);
+    const std = (o, solid = true) => world.patch(new THREE.MeshStandardMaterial(o), solid ? function jetpart(sh) { sh.fragmentShader = sh.fragmentShader.replace('#include <dithering_fragment>', '#include <dithering_fragment>\ngl_FragColor.a = 0.;'); } : undefined), hot = (r, g, b) => new THREE.MeshBasicMaterial({ color: new THREE.Color(r, g, b) });
+    this.mats = { glass: std({ color: 0x1c160c, metalness: .35, roughness: .05, transparent: true, opacity: .46, envMapIntensity: 2.6 }, false), cock: std({ vertexColors: true, roughness: .66 }), dark: std({ color: 0x050506, roughness: .92 }), lens: std({ color: 0x07070b, metalness: .9, roughness: .07, envMapIntensity: 1.5 }), strip: std({ color: 0x8a9a62, emissive: 0x9fd060, emissiveIntensity: .22, roughness: .6 }), screen: std({ color: 0x010202, emissive: 0x2fd0a0, emissiveIntensity: .9 }), navR: hot(7, .15, .1), navG: hot(.1, 6, 1) };
+    this.flameGeo = new THREE.CylinderGeometry(1, .16, 1, 28, 24, true).rotateX(-Math.PI / 2).translate(0, 0, .5);
+    await this.type(first, true); this.rest = (async () => { for (let i = 0; i < JETS.length; i++) if (!this.types[i]) await this.type(i, false).catch(e => console.error('Model', JETS[i].id, e)); })();
   }
-  make(color, num) { return new Jet(this, color, num); }
+  type(i, own) { return this.wait[i] ??= this.fetchType(i, own).catch(e => { this.wait[i] = null; throw e; }); }
+  async fetchType(i, own) {
+    const id = JETS[i].id, S = own && !this.low ? 4096 : 2048, tex = async (k, srgb, size) => { const b = await (await fetch(asset(`jets/${id}_${k}.webp`))).blob(), bm = await createImageBitmap(b, { premultiplyAlpha: 'none', colorSpaceConversion: 'none', resizeWidth: size, resizeHeight: size, resizeQuality: 'high' }), t = new THREE.Texture(bm); t.flipY = false; t.anisotropy = own ? 12 : 4; if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; return t; };
+    const [g, meta, map, nrm, orm] = await Promise.all([this.loader.loadAsync(asset(`jets/${id}.glb`)), fetch(asset(`jets/${id}.json`)).then(r => r.json()), tex('c', 1, S), tex('n', 0, S), tex('m', 0, S / 2)]);
+    const parts = {}; g.scene.updateMatrixWorld(true); g.scene.traverse(o => { if (!o.isMesh) return; o.geometry.applyMatrix4(o.matrixWorld); const multi = o.parent !== g.scene, base = (multi ? o.parent.name : o.name).replace(/\.?\d+$/, ''), dark = multi && o.material.name === 'dark'; if (base === 'low' && dark) return; parts[dark ? 'dark' + base : base] = o.geometry; }); // drugi materiał kadłuba to wnętrza wlotów
+    const T = this.types[i] = { i, id, meta, map, nrm, orm, parts, spec: JETS[i] }; T.chunks = splitHull(parts.low, meta); this.onType?.(i); return T;
+  }
+  hullMaterial(T, accent, debris) {
+    const m = new THREE.MeshStandardMaterial({ map: T.map, normalMap: T.nrm, aoMap: T.orm, roughnessMap: T.orm, metalnessMap: T.orm, roughness: 1, metalness: 1, envMapIntensity: .95, side: debris ? THREE.DoubleSide : THREE.FrontSide }); m.normalScale.set(1.15, -1.15); const burn = { value: 0 }; m.userData = { accent, burn }; if (debris) m.defines.DEBRIS = 1;
+    return this.world.patch(m, function hullx(sh) { sh.uniforms.accent = accent; sh.uniforms.burn = burn;
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vOb;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvOb = position;');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 accent; uniform float burn; varying vec3 vOb;')
+        .replace('#include <map_fragment>', '#include <map_fragment>\nvec4 nT = texture2D(normalMap, vNormalMapUv); float lm = dot(diffuseColor.rgb, vec3(.33)); diffuseColor.rgb = mix(diffuseColor.rgb, mix(accent, vec3(dot(accent, vec3(.33))), .10) * clamp(.42 + lm * 1.9, .3, 1.), nT.b);')
+        .replace('#include <normal_fragment_maps>', 'vec3 mapN = vec3(nT.xy * 2. - 1., 0.); mapN.z = sqrt(max(0., 1. - dot(mapN.xy, mapN.xy))); mapN.xy *= normalScale; normal = normalize(tbn * mapN);')
+        .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+          #ifdef DEBRIS
+            float sc = smoothstep(.30, .72, texture2D(tNoise, vOb.xz * .23 + vOb.y * .11).r + burn * .5 - .25); if (!gl_FrontFacing) sc = 1.; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.012, .010, .009) + .03 * texture2D(tNoise, vOb.xz * .9).g, sc * .93); roughnessFactor = mix(roughnessFactor, .92, sc);
+          #endif`)
+        .replace('#include <dithering_fragment>', '#include <dithering_fragment>\ngl_FragColor.a = 0.;'); });
+  }
+  make(kind, color, num) { return new Jet(this, kind, color, num); }
 }
 
 class Jet {
-  constructor(F, color, num) {
-    this.group = new THREE.Group(); const accent = this.accent = { value: new THREE.Color(COLORS[color][1]) };
-    const hull = this.hull = new THREE.MeshStandardMaterial({ map: F.map, roughnessMap: F.rough, bumpMap: F.bump, bumpScale: .4, roughness: .82, metalness: .18, envMapIntensity: .8, vertexColors: true });
-    F.world.patch(hull, function hullx(sh) { sh.uniforms.accent = hull.userData.accent; sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 accent;').replace('#include <map_fragment>', 'vec4 tx = texture2D(map, vMapUv); float lum = dot(tx.rgb, vec3(.33)); vec3 paint = mix(accent, vec3(dot(accent, vec3(.3, .6, .1))), .16) * .82; diffuseColor.rgb = mix(paint * clamp(lum * 4.2, .35, 1.1), tx.rgb, tx.a);').replace('#include <color_fragment>', 'diffuseColor.rgb *= mix(.30, 1., vColor.r);').replace('#include <dithering_fragment>', '#include <dithering_fragment>\ngl_FragColor.a = 0.;'); }); hull.userData.accent = accent;
-    this.burn = new THREE.MeshBasicMaterial({ color: 0x000000 }); this.stabs = [];
-    const root = F.src.clone(); root.traverse(o => { if (!o.isMesh) return; const n = o.material.name; o.material = n === 'hull' ? hull : n === 'glow' ? this.burn : F.mats[n] ?? F.mats.dark; o.castShadow = n !== 'glass'; o.receiveShadow = false; if (n === 'glass') o.renderOrder = 3; });
-    root.traverse(o => { if (/^stab/.test(o.name)) this.stabs.push(o); }); this.group.add(root);
-    this.fl = { power: { value: 0 }, time: { value: 0 } }; const fm = this.flameMat = new THREE.ShaderMaterial({ uniforms: this.fl, vertexShader: FLAME_V, fragmentShader: FLAME_F, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
-    this.flames = [-1.36, 1.36].map(x => { const m = new THREE.Mesh(F.flameGeo, fm); m.position.set(x, 0, 8.1); m.renderOrder = 4; this.group.add(m); return m; });
-    this.halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: F.dot, color: 0xff7a30, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, fog: false })); this.halo.position.set(0, 0, 8.9); this.group.add(this.halo);
-    // numer na statecznikach
-    const nm = this.numMat = new THREE.MeshStandardMaterial({ map: numberTexture(num), transparent: true, roughness: .5, polygonOffset: true, polygonOffsetFactor: -2, side: THREE.DoubleSide }); const ng = new THREE.PlaneGeometry(1.5, .75);
-    for (const sx of [-1, 1]) for (const f of [-1, 1]) { const m = new THREE.Mesh(ng, nm), c = Math.cos(22 * Math.PI / 180), s = Math.sin(22 * Math.PI / 180), nx = sx * c * f, ny = -s * f; m.position.set(sx * 2.17 + nx * .085, 1.85 + ny * .085, 6.05); m.up.set(sx * s, c, 0); m.lookAt(m.position.x + nx, m.position.y + ny, m.position.z); m.renderOrder = 2; this.group.add(m); }
-    this.ab = 0; this.vapor = [];
-    for (const sx of [-1, 1]) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: F.puff, color: 0xffffff, transparent: true, opacity: 0, depthWrite: false })); s.position.set(sx * 2.6, .75, 1.8); s.scale.set(6.5, 1.7, 1); s.renderOrder = 5; this.group.add(s); this.vapor.push(s); }
+  constructor(F, kind, color, num) {
+    this.F = F; this.group = new THREE.Group(); this.accent = { value: new THREE.Color(COLORS[color][1]) }; this.num = num; this.ab = 0; this.prevQ = new THREE.Quaternion(); this.rate = v3(0, 0, 0); this.dist = 0;
+    this.fl = { power: { value: 0 }, time: { value: 0 }, tNoise: F.world.uni.tNoise }; this.flameMat = new THREE.ShaderMaterial({ uniforms: this.fl, vertexShader: FLAME_V, fragmentShader: FLAME_F, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }); this.burn = new THREE.MeshBasicMaterial({ color: 0x000000 });
+    this.halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: F.dot, color: 0xff7a30, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, fog: false })); this.group.add(this.halo);
+    this.vapor = [-1, 1].map(sx => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: F.puff, color: 0xffffff, transparent: true, opacity: 0, depthWrite: false })); s.userData.sx = sx; s.scale.set(6.2, 1.6, 1); s.renderOrder = 5; this.group.add(s); return s; }); this.setKind(kind);
   }
-  setLook(color, num) { this.accent.value.set(COLORS[color][1]); if (num !== undefined) { this.numMat.map.dispose(); this.numMat.map = numberTexture(num); } }
-  update(dt, t, st) { // st: ab 0..1, n (przeciążenie), roll, pitch
-    this.ab += (st.ab - this.ab) * Math.min(1, dt * 7); const p = this.ab; this.fl.power.value = .10 + p * 1.0; this.fl.time.value = t;
-    const L = 1.2 + p * 7 + Math.sin(t * 73) * .16 * p; for (const f of this.flames) f.scale.set(1 + p * .1, 1 + p * .1, L); this.burn.color.setRGB(1.6 + p * 9, .45 + p * 4.6, .12 + p * 2);
-    this.halo.scale.setScalar(2 + p * 2.6); this.halo.material.opacity = .10 + p * .2;
-    for (const s of this.stabs) { const e = /L/.test(s.name) ? -1 : 1; s.rotation.x = (st.pitch ?? 0) * -.22 + (st.roll ?? 0) * .14 * e; }
-    const v = Math.max(0, Math.min(1, (Math.abs(st.n) - 8.5) / 5)); for (const s of this.vapor) { s.material.opacity += ((v * (.30 + .22 * Math.random())) - s.material.opacity) * Math.min(1, dt * 9); s.visible = s.material.opacity > .01; }
+  setKind(kind) {
+    const F = this.F, T = F.types[kind] ?? F.types.find(Boolean); this.want = kind; if (!F.types[kind]) F.type(kind, false).then(() => { if (this.want === kind && !this.gone) this.setKind(kind); }, () => {}); if (this.T === T) return; this.T = T; this.clearBody();
+    const B = this.body = new THREE.Group(), hull = this.hull = F.hullMaterial(T, this.accent), M = { ...F.mats, hull, glow: this.burn }; this.detail = new THREE.Group(); this.fine = new THREE.Group(); this.movers = [];
+    const add = (geo, mat, to, cast = true) => { const m = new THREE.Mesh(geo, mat); m.castShadow = cast; m.receiveShadow = false; to.add(m); return m; };
+    for (const [n, geo] of Object.entries(T.parts)) {
+      if (n === 'low') { this.far = add(geo, hull, B); this.far.visible = false; } else if (n.startsWith('mv_')) { const h = T.meta.hinges[n.slice(3)]; if (!h) continue; const a = v3(h[0], h[2], -h[1]), b = v3(h[3], h[5], -h[4]), ax = b.sub(a).normalize(); if ((Math.abs(ax.y) > .7 ? ax.y : ax.x) < 0) ax.negate(); const p = new THREE.Group(), m = add(geo, hull, p); p.position.copy(a); m.position.copy(a).negate(); this.detail.add(p); this.movers.push({ p, ax, n: n.slice(3), a: 0 }); }
+      else { const m = add(geo, M[n] ?? M.dark, /cock|screen|lens|dark/.test(n) ? this.fine : this.detail, n !== 'glass' && !/nav|strip|glow|screen/.test(n)); if (n === 'glass') m.renderOrder = 3; }
+    }
+    this.detail.add(this.fine); B.add(this.detail); this.flames = T.meta.noz.map(([x, y, z, r]) => { const m = new THREE.Mesh(F.flameGeo, this.flameMat); m.position.set(x, y, z - .45); m.userData.r = r * .9; m.renderOrder = 4; B.add(m); return m; });
+    const nz = T.meta.noz, h = T.meta.half; this.halo.position.set(0, nz[0][1], nz[0][2] + .3); for (const s of this.vapor) s.position.set(s.userData.sx * h * .42, .62, .6); this.tips = [-1, 1].map(s => v3(T.meta.tip[0] * s, T.meta.tip[1], T.meta.tip[2]));
+    this.numMat?.map.dispose(); this.numMat?.dispose(); const nm = this.numMat = new THREE.MeshStandardMaterial({ map: numberTexture(this.num), transparent: true, roughness: .55, polygonOffset: true, polygonOffsetFactor: -2, side: THREE.FrontSide }); for (const [x, y, z, nx, nzz, sz] of T.meta.num) for (const s of [-1, 1]) { const m = new THREE.Mesh(new THREE.PlaneGeometry(sz, sz * .5), nm), n = v3(s * nx, nzz, 0).normalize(); m.position.set(s * x, z, -y).addScaledVector(n, .02); m.up.set(-n.y * Math.sign(n.x), Math.abs(n.x), 0); m.lookAt(m.position.clone().add(n)); m.renderOrder = 2; this.detail.add(m); }
+    this.group.add(B);
   }
-  dispose() { this.hull.dispose(); this.flameMat.dispose(); this.numMat.map.dispose(); this.numMat.dispose(); this.group.removeFromParent(); }
+  clearBody() { if (!this.body) return; this.body.removeFromParent(); this.hull.dispose(); }
+  setLook(color, num, kind) { this.accent.value.set(COLORS[color][1]); if (num !== undefined && num !== this.num) { this.num = num; this.numMat.map.dispose(); this.numMat.map = numberTexture(num); } if (kind !== undefined && kind !== this.want) this.setKind(kind); }
+  update(dt, t, st) { // st: ab, n, brake, yaw, dist
+    const g = this.group, k = 1 - Math.exp(-dt * 9); Q.copy(this.prevQ).invert().multiply(g.quaternion); if (Q.w < 0) Q.set(-Q.x, -Q.y, -Q.z, -Q.w); this.prevQ.copy(g.quaternion); const inv = 2 / Math.max(dt, .004), c = (v, m) => Math.max(-m, Math.min(m, v)); this.rate.x += (c(Q.x * inv, 2) - this.rate.x) * k; this.rate.y += (c(-Q.y * inv, 2) - this.rate.y) * k; this.rate.z += (c(-Q.z * inv, 6) - this.rate.z) * k;
+    const roll = c(this.rate.z / 3.6, 1), pit = c(this.rate.x / .55, 1), yaw = c((st.yaw ?? 0) + this.rate.y * .35, 1), br = st.brake ? 1 : 0, far = (this.dist = st.dist ?? 0) > 130; this.far.visible = far; this.detail.visible = !far; this.fine.visible = this.dist < 75;
+    if (!far) for (const m of this.movers) { const R = m.n.endsWith('R') ? 1 : m.n.endsWith('L') ? -1 : 0, w = m.n.slice(0, 3); const a = w === 'ail' ? -roll * .40 * R + br * .25 : w === 'flp' ? .05 + c(st.n / 15, 1) * .16 + br * .5 : w === 'rud' ? yaw * .35 + br * R * .5 : w === 'can' ? pit * .30 - br * .5 : -pit * .26 - roll * .14 * R; m.a += (a - m.a) * (1 - Math.exp(-dt * 14)); m.p.quaternion.setFromAxisAngle(m.ax, m.a); }
+    this.ab += (st.ab - this.ab) * Math.min(1, dt * 7); const p = this.ab; this.fl.power.value = .08 + p; this.fl.time.value = t % 100; const L = 1 + p * 6.6 + Math.sin(t * 73) * .14 * p; for (const f of this.flames) f.scale.set(f.userData.r * (1 + p * .05), f.userData.r * (1 + p * .05), L * (.6 + f.userData.r)); this.burn.color.setRGB(1.1 + p * 9, .28 + p * 4.6, .08 + p * 2);
+    this.halo.scale.setScalar(2 + p * 2.6); this.halo.material.opacity = .06 + p * .2; const v = Math.max(0, Math.min(1, (Math.abs(st.n) - 8.5) / 5)); for (const s of this.vapor) { s.material.opacity += (v * (.30 + .22 * Math.random()) - s.material.opacity) * Math.min(1, dt * 9); s.visible = s.material.opacity > .01; }
+  }
+  dispose() { this.gone = true; this.clearBody(); this.flameMat.dispose(); this.burn.dispose(); this.numMat.map.dispose(); this.numMat.dispose(); this.group.removeFromParent(); }
+}
+const Q = new THREE.Quaternion();
+
+/** Dzieli uproszczony kadłub na postrzępione fragmenty, z których składa się wrak. */
+function splitHull(geo, M) {
+  const g = geo.index ? geo.toNonIndexed() : geo, P = g.attributes.position, N = g.attributes.normal, U = g.attributes.uv, n = P.count / 3, h = M.half, a = M.nose, b = M.tail, tz = M.tip[2], twin = M.num[0][0] > .5, fx = twin ? M.num[0][0] : 0;
+  const seeds = [['nose', 0, 0, -a * .84], ['nose2', 0, 0, -a * .58], ['mid', -.7, .3, -a * .22], ['mid', .7, .3, -a * .22], ['mid', 0, -.7, .3], ['core', 0, .4, b * .30], ['rear', -.7, 0, b * .62], ['rear', .7, 0, b * .62], ['rear', 0, .1, b * .95], ['wingL', -h * .40, 0, tz * .45], ['wingR', h * .40, 0, tz * .45], ['tipL', -h * .80, 0, tz * .85], ['tipR', h * .80, 0, tz * .85], ['stab', -h * .46, 0, b * .95], ['stab', h * .46, 0, b * .95], ...(twin ? [['fin', -fx, 1.9, b * .74], ['fin', fx, 1.9, b * .74]] : [['fin', 0, 2.1, b * .62], ['fin', 0, 1.3, b * .82]])];
+  const bins = seeds.map(() => []); for (let i = 0; i < n; i++) { let x = 0, y = 0, z = 0; for (let k = 0; k < 3; k++) { x += P.getX(i * 3 + k) / 3; y += P.getY(i * 3 + k) / 3; z += P.getZ(i * 3 + k) / 3; } const jx = noise(x * 1.9 + 7, z * 1.9) * .8 + noise(x * 5, z * 5 + 3) * .35, jz = noise(z * 1.7 + 20, y * 2 + x) * .9; let best = 0, bd = 1e9; seeds.forEach((s, j) => { const d = ((x + jx - s[1]) * .95) ** 2 + ((y - s[2]) * 1.25) ** 2 + ((z + jz - s[3]) * .8) ** 2; if (d < bd) { bd = d; best = j; } }); bins[best].push(i); }
+  return bins.map((T, j) => { if (T.length < 6) return null; const c = v3(0, 0, 0), p = new Float32Array(T.length * 9), nn = new Float32Array(T.length * 9), u = new Float32Array(T.length * 6); T.forEach((t, q) => { for (let k = 0; k < 3; k++) { const s = t * 3 + k, o = (q * 3 + k); p[o * 3] = P.getX(s); p[o * 3 + 1] = P.getY(s); p[o * 3 + 2] = P.getZ(s); nn[o * 3] = N.getX(s); nn[o * 3 + 1] = N.getY(s); nn[o * 3 + 2] = N.getZ(s); u[o * 2] = U.getX(s); u[o * 2 + 1] = U.getY(s); c.x += p[o * 3]; c.y += p[o * 3 + 1]; c.z += p[o * 3 + 2]; } }); c.divideScalar(T.length * 3); let r = 0; for (let k = 0; k < p.length; k += 3) { p[k] -= c.x; p[k + 1] -= c.y; p[k + 2] -= c.z; r = Math.max(r, Math.hypot(p[k], p[k + 1], p[k + 2])); }
+    const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.BufferAttribute(p, 3)); q.setAttribute('normal', new THREE.BufferAttribute(nn, 3)); q.setAttribute('uv', new THREE.BufferAttribute(u, 2)); q.computeBoundingSphere(); return { geo: q, c, r, tag: seeds[j][0], flat: /wing|tip|stab|fin/.test(seeds[j][0]) }; }).filter(Boolean);
 }
 
-function puffTexture() {
-  const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d'), r = rng(8);
-  for (let i = 0; i < 90; i++) { const a = r() * 6.3, d = Math.pow(r(), .7) * 40, X = 64 + Math.cos(a) * d, Y = 64 + Math.sin(a) * d, R = 8 + r() * 16, g = x.createRadialGradient(X, Y, 0, X, Y, R); g.addColorStop(0, 'rgba(255,255,255,.17)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 128, 128); }
-  return new THREE.CanvasTexture(c);
-}
+function numberTexture(n) { const c = document.createElement('canvas'); c.width = 256; c.height = 128; const x = c.getContext('2d'); x.font = '900 118px "Saira Condensed", Impact, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = 'rgba(236,236,230,.92)'; x.fillText(String(n).padStart(2, '0'), 128, 70); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; }
+function puffTexture() { const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d'), r = rng(8); for (let i = 0; i < 90; i++) { const a = r() * 6.3, d = Math.pow(r(), .7) * 40, X = 64 + Math.cos(a) * d, Y = 64 + Math.sin(a) * d, R = 8 + r() * 16, g = x.createRadialGradient(X, Y, 0, X, Y, R); g.addColorStop(0, 'rgba(255,255,255,.17)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 128, 128); } return new THREE.CanvasTexture(c); }
 
 /** Wstęga za końcówką skrzydła, zwrócona do kamery. */
 export class Trail {
@@ -128,29 +117,4 @@ export class Trail {
   dispose() { this.m.removeFromParent(); this.g.dispose(); this.m.material.dispose(); }
 }
 Trail.soft = () => Trail.tx ??= (() => { const d = new Uint8Array(32 * 4).fill(255); for (let i = 0; i < 32; i++) d[i * 4 + 3] = 255 * Math.sin((i + .5) / 32 * Math.PI) ** 2; const t = new THREE.DataTexture(d, 1, 32); t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true; return t; })();
-Trail.d = new THREE.Vector3(); Trail.e = new THREE.Vector3();
-
-/** Pula cząstek: ogień, dym, iskry, rozbryzgi wody. */
-export class Particles {
-  constructor(scene, tex, n = 900) {
-    this.n = n; this.i = 0; const g = this.g = new THREE.BufferGeometry(); this.d = Array.from({ length: n }, () => ({ l: 0, m: 1, p: new THREE.Vector3(), v: new THREE.Vector3() }));
-    this.P = new Float32Array(n * 3).fill(-9999); this.C = new Float32Array(n * 4); this.S = new Float32Array(n); g.setAttribute('position', new THREE.BufferAttribute(this.P, 3)); g.setAttribute('col', new THREE.BufferAttribute(this.C, 4)); g.setAttribute('size', new THREE.BufferAttribute(this.S, 1));
-    this.mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, uniforms: { tx: { value: tex }, h: { value: 800 } },
-      vertexShader: 'attribute vec4 col; attribute float size; varying vec4 c; uniform float h; void main(){ c = col; vec4 p = modelViewMatrix * vec4(position, 1.); gl_Position = projectionMatrix * p; gl_PointSize = min(900., size * h * projectionMatrix[1][1] * .5 / max(-p.z, .1)); }',
-      fragmentShader: 'varying vec4 c; uniform sampler2D tx; void main(){ float a = texture2D(tx, gl_PointCoord).a; gl_FragColor = vec4(c.rgb * a * min(abs(c.a), 1.), c.a < 0. ? 0. : a * c.a); }' });
-    this.m = new THREE.Points(g, this.mat); this.m.frustumCulled = false; this.m.renderOrder = 7; scene.add(this.m);
-  }
-  emit(p, v, o) { const d = this.d[this.i = (this.i + 1) % this.n]; d.p.copy(p); d.v.copy(v); d.l = d.m = o.life; Object.assign(d, { s0: o.s0, s1: o.s1, c0: o.c0, c1: o.c1 ?? o.c0, a: o.a ?? 1, g: o.g ?? 0, k: o.drag ?? 0, add: o.add }); }
-  boom(p, v) {
-    const R = () => Math.random() * 2 - 1, q = new THREE.Vector3(), w = new THREE.Vector3();
-    const ball = (n, sp, o) => { for (let i = 0; i < n; i++) { q.set(R(), R(), R()).normalize().multiplyScalar(sp * (.3 + Math.random() * .7)).addScaledVector(v, .16); w.copy(p).add(new THREE.Vector3(R() * 3, R() * 3, R() * 3)); this.emit(w, q, { ...o, life: o.life * (.6 + Math.random() * .7) }); } };
-    ball(34, 34, { life: 2.6, s0: 6, s1: 26, c0: [.10, .08, .07], c1: [.17, .15, .14], a: .75, drag: 1.4, g: -3 }); ball(24, 34, { life: .9, s0: 6, s1: 21, c0: [1.5, .62, .16], c1: [.42, .07, .01], add: true, drag: 2 }); ball(60, 95, { life: 1.3, s0: .7, s1: .3, c0: [12, 7, 2.4], c1: [5, 1.4, .2], add: true, drag: .8, g: 22 });
-  }
-  sparks(p, v) { const q = new THREE.Vector3(); for (let i = 0; i < 9; i++) { q.set(Math.random() - .5, Math.random() - .3, Math.random() - .5).multiplyScalar(46).addScaledVector(v, .55); this.emit(p, q, { life: .3 + Math.random() * .4, s0: .55, s1: .2, c0: [12, 7.5, 3], c1: [5, 1.5, .2], add: true, g: 25, drag: 1 }); } }
-  spray(p, v) { const q = new THREE.Vector3(); for (let i = 0; i < 3; i++) { q.set((Math.random() - .5) * 15, 6 + Math.random() * 13, (Math.random() - .5) * 15).addScaledVector(v, .13); this.emit(p, q, { life: .7 + Math.random() * .5, s0: 1.5, s1: 7, c0: [.86, .84, .80], a: .32, g: 17, drag: 1 }); } }
-  dust(p, v, k) { const q = new THREE.Vector3(); for (let i = 0; i < 2; i++) { q.set((Math.random() - .5) * 17, 3 + Math.random() * 8, (Math.random() - .5) * 17).addScaledVector(v, .09); this.emit(p, q, { life: 1 + Math.random() * .8, s0: 2, s1: 13, c0: [.50, .36, .25], a: .30 * k, g: 3, drag: 1.3 }); } }
-  update(dt, height) {
-    this.mat.uniforms.h.value = height; for (let i = 0; i < this.n; i++) { const d = this.d[i]; if (d.l <= 0) { if (this.S[i]) { this.S[i] = 0; this.C[i * 4 + 3] = 0; } continue; } d.l -= dt; const t = 1 - Math.max(0, d.l) / d.m; d.v.multiplyScalar(Math.max(0, 1 - d.k * dt)); d.v.y -= d.g * dt; d.p.addScaledVector(d.v, dt); this.P[i * 3] = d.p.x; this.P[i * 3 + 1] = d.p.y; this.P[i * 3 + 2] = d.p.z; for (let c = 0; c < 3; c++) this.C[i * 4 + c] = d.c0[c] + (d.c1[c] - d.c0[c]) * t; const a = d.a * Math.min(1, (1 - t) * 1.6); this.C[i * 4 + 3] = d.add ? -a : a; this.S[i] = d.s0 + (d.s1 - d.s0) * Math.sqrt(t); }
-    for (const k of ['position', 'col', 'size']) this.g.attributes[k].needsUpdate = true;
-  }
-}
+Trail.d = v3(0, 0, 0); Trail.e = v3(0, 0, 0);
