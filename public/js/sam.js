@@ -41,7 +41,7 @@ export class Sam {
       // ogień silnika i gęsta biała smuga
       m.acc += step; while (m.acc > 2.6) { m.acc -= 2.6; B.copy(m.p).addScaledVector(A, -m.acc - 3); C.set(R(), R(), R()).multiplyScalar(1.6); this.fx.emit(B, C, { c: SMOKE, life: 2.2 + Math.random() * 1.6, s0: .55, s1: 2.6 + Math.random() * 1.6, a: .62, drag: .8, up: .6 }); if (Math.random() < .3) this.fx.emit(B, C.addScaledVector(A, -40), { type: 2, life: .25, s0: .12, s1: .04, c: FIRE, st: .02, drag: 1 }); }
       m.g.position.copy(m.p); m.g.quaternion.setFromUnitVectors(B.set(0, 0, -1), A); m.g.scale.setScalar(1.7); m.f.scale.set(1, 1, .8 + Math.random() * .5);
-      if (boom) { m.on = false; m.g.visible = false; this.live.splice(i, 1); this.fx.big?.(m.p.clone(), C.copy(m.v).multiplyScalar(.08).clone(), hit ? .9 : .55); if (!hit) this.snd?.boom?.(Math.min(.5, 60 / m.p.distanceTo(cam.position))); }
+      if (boom) { m.on = false; m.g.visible = false; this.live.splice(i, 1); this.fx.big?.(m.p.clone(), C.copy(m.v).multiplyScalar(.08).clone(), hit ? .45 : .55); if (!hit) this.snd?.boom?.(Math.min(.5, 60 / m.p.distanceTo(cam.position))); }
     }
     this.hud(dt, s, cam); return hit;
   }
