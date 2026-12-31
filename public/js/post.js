@@ -17,7 +17,8 @@ export class SceneBlurPass extends Pass {
         if (d < 1. && c0.a < .5) for (int i = 0; i < ${NJ}; i++) { if (i >= nj) break; vec3 l = (jInv[i] * vec4(rel, 1.)).xyz; if (abs(l.x) < 7.2 && l.y > -2.2 && l.y < 4.2 && l.z > -11.5 && l.z < 10.) { pc = jPrev[i] * vec4(l, 1.); jet = true; break; } }
         vec2 vel = (v - (pc.xy / pc.w * .5 + .5)) * k; if (pc.w <= 0.) vel = vec2(0.); float L = length(vel); vel *= min(1., .11 / max(L, 1e-5));
         float z = lz(d), j = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))); vec3 s = ok(c0.rgb); float w = 1.;
-        if (L > .0006) for (int i = 0; i < steps; i++) { vec2 p = v - vel * ((float(i) + j) / float(steps) - .5); if (p.x < 0. || p.x > 1. || p.y < 0. || p.y > 1.) continue; float zs = lz(texture2D(tD, p).r); vec4 c = texture2D(tC, p); if (!jet && c.a < .5 && zs < z) continue; if (jet && c.a > .5 && zs > z) continue; s += ok(c.rgb); w += 1.; }
+        int N = clamp(4 + int(L * float(textureSize(tC, 0).x) / 9.), 4, steps); // krótka smuga nie potrzebuje wielu próbek
+        if (L > .0006) for (int i = 0; i < N; i++) { vec2 p = v - vel * ((float(i) + j) / float(N) - .5); if (p.x < 0. || p.x > 1. || p.y < 0. || p.y > 1.) continue; float zs = lz(texture2D(tD, p).r); vec4 c = texture2D(tC, p); if (!jet && c.a < .5 && zs < z) continue; if (jet && c.a > .5 && zs > z) continue; s += ok(c.rgb); w += 1.; }
         s /= w; if (uw > .01) s = mix(s, s * vec3(.72, 1.04, 1.02) + vec3(0., .006, .006), uw); float r = dot(vS - .5, vS - .5); s *= 1. - .38 * vig * smoothstep(.14, .62, r); s = mix(s, vec3(dot(s, vec3(.3, .6, .1))) * vec3(.55, .5, .5), red * smoothstep(.02, .4, r)); gl_FragColor = vec4(s, 1.); }` });
     this.quad = new FullScreenQuad(this.mat);
   }
