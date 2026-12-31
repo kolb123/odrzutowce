@@ -28,6 +28,10 @@ export function noise(x, y, wrap = 256) {
 export const fbm = (x, y, o) => { let s = 0, a = .5; for (let i = 0; i < o; i++) { s += a * noise(x, y); x = x * 2.03 + 17.1; y = y * 2.03 + 9.7; a *= .5; } return s; };
 export const noise3 = (x, y, z) => (noise(x + y * .53, z - y * .31) + noise(y + z * .47 + 40, x - z * .29) + noise(z + x * .41 + 80, y - x * .37)) / 1.8;
 
+// Kolejność przeszkód na trasie; odcinki co STEP metrów
+export const PLAN = ['start', 'arch', 'pillars', 'spurs', 'spurs2', 'bridge', 'turbines', 'arch', 'tunnel', 'cable', 'pillars', 'slab', 'spurs2', 'spurs', 'arch2', 'bridge',
+  'turbines', 'tunnel', 'pillars', 'cable', 'slab', 'spurs', 'arch', 'pillars', 'spurs2', 'tunnel', 'arch2', 'open'];
+
 // ---- tor --------------------------------------------------------------
 const HARM = [[2, 413, 4.36], [3, 271, .1], [5, 303, 3.02], [7, 107, 3.5]];
 export const track = (() => {
@@ -61,7 +65,8 @@ export const track = (() => {
     o.i = bi; o.s = wrap(bi * ds + dx * TX[bi] + dz * TZ[bi]); o.u = -dx * TZ[bi] + dz * TX[bi]; return o;
   };
   const pn = (s, f, seed) => { const a = s / L * Math.PI * 2; return noise(Math.cos(a) * f + seed, Math.sin(a) * f + seed * 1.7); };
-  const width = s => 72 + 24 * pn(s, 9, 13.3);
+  const base = s => 72 + 24 * pn(s, 9, 13.3), tun = PLAN.flatMap((k, i) => k === 'tunnel' ? [i * L / PLAN.length] : []);
+  const width = s => { let w = base(s); for (const t of tun) { let d = Math.abs(wrap(s) - t); d = Math.min(d, L - d); if (d < 330) w += (Math.max(w, 112) - w) * (1 - smooth(165, 330, d)); } return w; }; // w tunelach kanion jest szerszy niż sam tunel
   const rim = s => 172 + 48 * pn(s, 4, 31.7);
   return { L, n, ds, X, Z, TX, TZ, K, at, project, wrap, width, rim };
 })();
@@ -71,9 +76,6 @@ export const SPURS = [];
 export function spurs(list) { SPURS.push(...list); }
 
 
-// Kolejność przeszkód na trasie; odcinki co STEP metrów
-export const PLAN = ['start', 'arch', 'pillars', 'spurs', 'spurs2', 'bridge', 'turbines', 'arch', 'tunnel', 'cable', 'pillars', 'slab', 'spurs2', 'spurs', 'arch2', 'bridge',
-  'turbines', 'tunnel', 'pillars', 'cable', 'slab', 'spurs', 'arch', 'pillars', 'spurs2', 'tunnel', 'arch2', 'open'];
 export const STEP = track.L / PLAN.length, slot = i => i * STEP;
 PLAN.forEach((k, i) => { if (k.startsWith('spurs')) { const a = k === 'spurs' ? 1 : -1, s = slot(i); spurs([{ s: s - 160, side: a, reach: 4 }, { s: s + 190, side: -a, reach: 6 }]); } });
 
@@ -134,13 +136,13 @@ export function rockDetail(x, y, z, steep) {
   return steep * (noise3(x / 17, y / 12, z / 17) * 2.3 + noise3(x / 5.5, y / 3.6, z / 5.5) * .95 + led * 1.25 - crack * 2.1) + (1 - steep) * noise3(x / 7, y / 7, z / 7) * .4;
 }
 export function ribbon(c) {
-  const { U, M, rows, W, ds } = RIB, R = rows + 3, st = 2, K = U / st, P = new Float32Array(R * W * 3), o = {}, h = new Float32Array(K + 1), acc = new Float32Array(K + 1);
-  for (let r = 0; r < R; r++) {
-    const s = (c * rows + r - 1) * ds; track.at(s, o); const i0 = Math.round(track.wrap(s) / track.ds) % track.n;
-    for (const e of [-1, 1]) {
-      for (let k = 0; k <= K; k++) { h[k] = heightAt(o.x + o.rx * e * k * st, o.z + o.rz * e * k * st, i0); if (k) acc[k] = acc[k - 1] + Math.hypot(st * .62, (h[k] - h[k - 1]) * .8); }
-      for (let m = e < 0 ? 1 : 0, k = 0; m <= M; m++) { const t = acc[K] * m / M; while (k < K - 1 && acc[k + 1] < t) k++; const f = clamp((t - acc[k]) / Math.max(1e-6, acc[k + 1] - acc[k]), 0, 1), u = e * (k + f) * st, q = (r * W + M + e * m) * 3; P[q] = o.x + o.rx * u; P[q + 1] = h[k] + (h[k + 1] - h[k]) * f; P[q + 2] = o.z + o.rz * u; }
-    }
+  const { U, M, rows, W, ds } = RIB, R = rows + 3, st = 2, K = U / st, PAD = 9, Q = R + PAD * 2, P = new Float32Array(R * W * 3), o = {};
+  for (const e of [-1, 1]) {
+    // wysokości i zagęszczenie liczone z zapasem wierszy; wygładzenie wzdłuż toru usuwa „zęby” i rozciągnięte tekstury
+    const H = new Float32Array(Q * (K + 1)); let F = new Float32Array(Q * (K + 1));
+    for (let r = 0; r < Q; r++) { const s = (c * rows + r - 1 - PAD) * ds; track.at(s, o); const i0 = Math.round(track.wrap(s) / track.ds) % track.n, b = r * (K + 1); for (let k = 0; k <= K; k++) { H[b + k] = heightAt(o.x + o.rx * e * k * st, o.z + o.rz * e * k * st, i0); if (k) F[b + k] = F[b + k - 1] + Math.hypot(st * .7, (H[b + k] - H[b + k - 1]) * .7); } const t = F[b + K]; for (let k = 0; k <= K; k++) F[b + k] /= t; }
+    for (let it = 0, w = 3; it < 3; it++) { const G = new Float32Array(F.length); for (let r = 0; r < Q; r++) for (let k = 0; k <= K; k++) { let v = 0; for (let q = -w; q <= w; q++) v += F[clamp(r + q, 0, Q - 1) * (K + 1) + k]; G[r * (K + 1) + k] = v / (2 * w + 1); } F = G; }
+    for (let r = 0; r < R; r++) { const s = (c * rows + r - 1) * ds, b = (r + PAD) * (K + 1); track.at(s, o); for (let m = e < 0 ? 1 : 0, k = 0; m <= M; m++) { const t = m / M; while (k < K - 1 && F[b + k + 1] < t) k++; const f = clamp((t - F[b + k]) / Math.max(1e-7, F[b + k + 1] - F[b + k]), 0, 1), u = e * (k + f) * st, q = (r * W + M + e * m) * 3; P[q] = o.x + o.rx * u; P[q + 1] = H[b + k] + (H[b + k + 1] - H[b + k]) * f; P[q + 2] = o.z + o.rz * u; } }
   }
   const nor = (A, r, m, out) => { const a = ((Math.max(0, r - 1)) * W + m) * 3, b = ((Math.min(R - 1, r + 1)) * W + m) * 3, c = (r * W + Math.max(0, m - 1)) * 3, d = (r * W + Math.min(W - 1, m + 1)) * 3, x1 = A[b] - A[a], y1 = A[b + 1] - A[a + 1], z1 = A[b + 2] - A[a + 2], x2 = A[d] - A[c], y2 = A[d + 1] - A[c + 1], z2 = A[d + 2] - A[c + 2]; let x = y2 * z1 - z2 * y1, y = z2 * x1 - x2 * z1, z = x2 * y1 - y2 * x1; const l = Math.hypot(x, y, z) || 1; out[0] = x / l; out[1] = y / l; out[2] = z / l; };
   const D = new Float32Array(P.length), dis = new Float32Array(R * W), n = [0, 0, 0];

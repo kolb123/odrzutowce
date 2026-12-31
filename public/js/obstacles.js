@@ -48,13 +48,13 @@ export class Course {
     return g;
   }
   rockTube(path, rad, o = {}) {
-    const { segs = 150, sides = 52, amp = .3, k = .9, seed = this.r() * 50 } = o; this.add(this.tube(path, rad, segs, sides, amp, seed), this.w.rock);
+    const { segs = 170, sides = 72, amp = .3, k = .9, seed = this.r() * 50 } = o; this.add(this.tube(path, rad, segs, sides, amp, seed), this.w.rock);
     const n = o.n ?? 14, out = []; for (let i = 0; i < n; i++) out.push({ c: 1, a: path(i / n), b: path((i + 1) / n), r: Math.min(rad(i / n), rad((i + 1) / n)) * k }); return out;
   }
   archAt(s, h, r, lean) {
     const A = T.width(s) + 34, sk = (this.r() - .5) * 60;
     const path = t => { const a = (1 - t) * Math.PI, u = Math.cos(a) * A; return place(s + sk * Math.cos(a) * .6 + lean * Math.sin(a), u, 6 + Math.pow(Math.sin(a), .72) * h); };
-    this.solid(s - 90, s + 90, this.rockTube(path, t => r * (1.55 - Math.sin(t * Math.PI) * .75), { segs: 220 }));
+    this.solid(s - 90, s + 90, this.rockTube(path, t => r * (1.55 - Math.sin(t * Math.PI) * .75), { segs: 260 }));
   }
   arch(two) {
     const s = this.s0, h = 74 + this.r() * 18; const u = (this.r() - .5) * 44; this.archAt(s, h, 15, 12); this.pass(s, u, 34);
@@ -83,11 +83,13 @@ export class Course {
     const len = 170 + this.r() * 90, a = this.s0 - len / 2, Ri = 51, Rh = 64, W = T.width(this.s0) + 46, top = 128, P = [], I = [], seed = this.r() * 40, SN = Math.round(len / 2.6), FN = 110, JN = 34;
     const inner = (f, k = 1) => [Math.cos(f) * Ri * k, Math.sin(f) * Rh * k], sg = (c, e) => Math.sign(c) * Math.pow(Math.abs(c), e), outer = f => [sg(Math.cos(f), .32) * W, Math.pow(Math.max(0, Math.sin(f)), .26) * top];
     const put = (s, u, y, amp, ds) => { const p = place(s + ds, u, y - 3), k = noise3(p.x / 24 + seed, p.y / 17, p.z / 24) * amp + noise3(p.x / 7, p.y / 4.5 + seed, p.z / 7) * amp * .33; return [p, k]; };
-    const grid = (nx, ny, fn, flip) => { const b = P.length / 3; for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) { const p = fn(i / nx, j / ny); P.push(p.x, p.y, p.z); } for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const k = b + j * (nx + 1) + i, m = k + nx + 1; flip ? I.push(k, m, k + 1, k + 1, m, m + 1) : I.push(k, k + 1, m, k + 1, m + 1, m); } };
+    const grid = (nx, ny, fn, want) => { const b = P.length / 3; for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) { const p = fn(i / nx, j / ny); P.push(p.x, p.y, p.z); } // kierunek ścianek ustalany głosowaniem: want(środek) = strona, z której mają być widoczne
+      const q = k => V(P[k * 3], P[k * 3 + 1], P[k * 3 + 2]); let vote = 0; for (let j = 1; j < ny; j += Math.max(1, ny >> 3)) for (let i = 1; i < nx; i += Math.max(1, nx >> 4)) { const k = b + j * (nx + 1) + i, A = q(k), n = q(k + 1).sub(A).cross(q(k + nx + 1).sub(A)); vote += Math.sign(n.dot(want(A))); }
+      const flip = vote < 0; for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const k = b + j * (nx + 1) + i, m = k + nx + 1; flip ? I.push(k, m, k + 1, k + 1, m, m + 1) : I.push(k, k + 1, m, k + 1, m + 1, m); } };
     const rag = f => 9 * noise(f * 3 + seed, 3), S = v => a + len * v, inn = (f, v) => { const s = S(v), c = inner(f), [p, k] = put(s, c[0], c[1], 1, 0), o = T.at(s, place.o), nu = Math.cos(f), ny = Math.sin(f), d = Math.abs(k) * 6 + rockDetail(p.x, p.y, p.z, .8) * .7 + 1; return p.add(V(o.rx * nu * d, ny * d, o.rz * nu * d)); };
     const outr = (f, v) => { const c = outer(f), [p, k] = put(S(v), c[0], c[1] + 3, 1, 0); p.y += k * 14; return p; };
-    grid(FN, SN, (x, y) => inn(x * Math.PI, y), true); grid(FN, SN, (x, y) => outr(x * Math.PI, y), false);
-    for (const e of [0, 1]) grid(FN, JN, (x, y) => { const f = x * Math.PI, p = inn(f, e), q = outr(f, e), t = y; p.lerp(q, t); const o = T.at(S(e), place.o), b = Math.sin(t * Math.PI) * (e ? 1 : -1) * (13 + 16 * noise3(p.x / 22, p.y / 16 + seed, p.z / 22) + 5 * noise3(p.x / 6, p.y / 5, p.z / 6)); p.x += o.tx * b; p.z += o.tz * b; return p; }, e === 1);
+    const axis = A => { const r = T.project(A.x, A.z, -1, {}); return place(r.s, 0, 22).sub(A); }; grid(FN, SN, (x, y) => inn(x * Math.PI, y), axis); grid(FN, SN, (x, y) => outr(x * Math.PI, y), A => axis(A).negate());
+    for (const e of [0, 1]) grid(FN, JN, (x, y) => { const f = x * Math.PI, p = inn(f, e), q = outr(f, e), t = y; p.lerp(q, t); const o = T.at(S(e), place.o), b = Math.sin(t * Math.PI) * (e ? 1 : -1) * Math.max(1.5, 13 + 13 * noise3(p.x / 22, p.y / 16 + seed, p.z / 22) + 4 * noise3(p.x / 6, p.y / 5, p.z / 6)); p.x += o.tx * b; p.z += o.tz * b; return p; }, () => { const o = T.at(S(e), {}); return V(o.tx, 0, o.tz).multiplyScalar(e ? 1 : -1); });
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I); g.computeVertexNormals(); this.add(g, this.w.rock);
     this.solid(a - 6, a + len + 6, [{ c: 2, a, b: a + len, Ri: Ri * 1.03, Rh: Rh * 1.02, top: top + 4, W }]); this.pass(a - 40, 0, 32); this.pass(a + len / 2, 0, 31); this.pass(a + len + 40, 0, 32);
     // lampy w środku

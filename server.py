@@ -70,12 +70,12 @@ class Socket:
 class Player:
     def __init__(self, pid, sock):
         self.id, self.sock = pid, sock
-        self.name, self.color, self.num = "Pilot", 0, 1
+        self.name, self.color, self.num, self.jet = "Pilot", 0, 1, 0
         self.state, self.fresh = None, False
         self.racing, self.time, self.best = False, None, None
 
     def info(self):
-        return {"id": self.id, "name": self.name, "color": self.color, "num": self.num,
+        return {"id": self.id, "name": self.name, "color": self.color, "num": self.num, "jet": self.jet,
                 "racing": self.racing, "time": self.time, "best": self.best}
 
 
@@ -133,6 +133,7 @@ class Game:
             name = re.sub(r"[\x00-\x1f\x7f-\x9f\u200b-\u200f\u2028-\u202e\u2066-\u2069]", "", str(m.get("name", "")))
             p.name = name.strip()[:16] or f"Pilot {p.id}"
             p.color = int(m["color"]) % 8 if isinstance(m.get("color"), int) else 0
+            p.jet = int(m["jet"]) % 4 if isinstance(m.get("jet"), int) else 0
             self.cast(self.room())
         elif t == "cfg" and self.phase == "free":
             if m.get("laps") in (1, 2, 3, 5): self.laps = m["laps"]

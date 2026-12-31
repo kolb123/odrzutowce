@@ -113,20 +113,28 @@ function toFree() { const s = G.mode === 'fly' ? null : (me.line ?? G.total); G.
 function syncGate() { const s = T.wrap(flight.pro.s); let i = course.gates.findIndex(g => g.s > s); G.gate = i < 0 ? 0 : i; }
 const racing = () => room && (room.phase === 'count' || room.phase === 'race') && G.raceSeed && room.players.find(p => p.id === net.id)?.racing;
 function respawn(manual) { const s0 = G.total, s = course.safeS(flight.pro.s - (manual ? 0 : 20)); let d = s - flight.pro.s; if (d > T.L / 2) d -= T.L; if (d < -T.L / 2) d += T.L; course.lineAt(s, lo); flight.reset(s, lo.u, lo.y, 215); G.total = s0 + d; if (racing()) G.total = Math.max(G.total, G.gridS); G.dead = 0; G.ghost = 2.2; me.jet.group.visible = true; me.tr.forEach(t => t.clear()); camInit = true; syncGate(); }
-function crash() { parts.boom(flight.pos, flight.vel); snd.boom(); G.dead = 1.5; G.shake = 1; me.jet.group.visible = false; note(flight.over > 4 ? 'Wypadłeś z kanionu' : CRASH[flight.hitKind] ?? 'Rozbity o skały'); flight.hitKind = null; }
+function crash() { emit('crash', { pos: flight.pos.clone(), vel: flight.vel.clone() }); parts.boom(flight.pos, flight.vel); snd.boom(); G.dead = 1.5; G.shake = 1; me.jet.group.visible = false; note(flight.over > 4 ? 'Wypadłeś z kanionu' : CRASH[flight.hitKind] ?? 'Rozbity o skały'); flight.hitKind = null; }
 function progress(dt) {
   const s = flight.pro.s; let d = s - T.wrap(G.total); if (d > T.L / 2) d -= T.L; if (d < -T.L / 2) d += T.L; const prev = G.total; G.total += d; const now = net.now();
   // bramki
   const g = course.gates[G.gate], q = T.wrap(s - g.s + T.L / 2) - T.L / 2;
-  if (q >= 0 && q < 400) { if (Math.abs(flight.pro.u - g.u) < g.half + 2 && flight.pos.y < g.top) { flight.fuel = Math.min(100, flight.fuel + 18); G.streak++; snd.gate(); note(G.streak > 2 ? `Bramka, seria ${G.streak}` : 'Bramka', .7); } else { G.streak = 0; snd.miss(); note('Bramka ominięta', .7); } G.gate = (G.gate + 1) % course.gates.length; } else if (q >= 400) syncGate();
+  if (q >= 0 && q < 400) { const okGate = Math.abs(flight.pro.u - g.u) < g.half + 2 && flight.pos.y < g.top; emit('gate', { i: G.gate, ok: okGate, streak: okGate ? G.streak + 1 : 0 }); if (okGate) { flight.fuel = Math.min(100, flight.fuel + 18); G.streak++; snd.gate(); note(G.streak > 2 ? `Bramka, seria ${G.streak}` : 'Bramka', .7); } else { G.streak = 0; snd.miss(); note('Bramka ominięta', .7); } G.gate = (G.gate + 1) % course.gates.length; } else if (q >= 400) syncGate();
   // okrążenia
   const a = Math.floor(prev / T.L), b = Math.floor(G.total / T.L);
   if (b > a && b >= 0) { const inRace = racing() && room.startAt < now, cross = now - (G.total - b * T.L) / flight.speed, base = b === 0 ? null : G.lapAt; if (b > G.lap || !G.lapAt) {
-    if (inRace && b === 0) G.lapAt = room.startAt; else { if (base) { const t = cross - base; if (!G.best || t < G.best) G.best = t; snd.lap(); note(`Okrążenie ${fmt(t)}`, 2.2); } G.lapAt = cross; } G.lap = Math.max(b, G.lap);
-    if (inRace && b >= room.laps && !G.finished) { G.finished = cross - room.startAt; net.send({ t: 'fin', time: G.finished, best: G.best }); G.mode = 'auto'; me.line = G.total; me.pose.first = true; me.pose.up.copy(flight.up); note(`Meta! ${fmt(G.finished)}`, 4); } } }
+    if (inRace && b === 0) G.lapAt = room.startAt; else { if (base) { const t = cross - base; if (!G.best || t < G.best) G.best = t; snd.lap(); emit('lap', { time: t, best: G.best }); note(`Okrążenie ${fmt(t)}`, 2.2); } G.lapAt = cross; } G.lap = Math.max(b, G.lap);
+    if (inRace && b >= room.laps && !G.finished) { G.finished = cross - room.startAt; net.send({ t: 'fin', time: G.finished, best: G.best }); emit('finish', { time: G.finished, best: G.best }); G.mode = 'auto'; me.line = G.total; me.pose.first = true; me.pose.up.copy(flight.up); note(`Meta! ${fmt(G.finished)}`, 4); } } }
 }
 
 // ---- interfejs ----------------------------------------------------------
+// Dodatkowe moduły (extras.js, social.js) dostają wspólny kontekst i zdarzenia: gate, crash, rcrash, lap, go, finish, mach
+const ext = [], emit = (n, d = {}) => { for (const e of ext) try { e.event?.(n, d); } catch (x) { console.error(x); } };
+async function loadExtras() {
+  const ctx = { THREE, scene, camera: cam, renderer, world, course, T, place, SUN, snd, net, note, hud: $('hud'), quality: () => quality, flying: () => flying, room: () => room,
+    me: { get pos() { return me.pose.pos; }, get vel() { return me.pose.vel; }, get quat() { return me.pose.q; }, get speed() { return me.speed(); }, get ab() { return me.ab; }, get dead() { return G.dead > 0; }, get gate() { return G.gate; }, get color() { return COLORS[set.color][1]; } },
+    others: () => [...others.values(), ...bots].filter(o => o.jet.group.visible).map(o => ({ id: o.id, name: o.name, color: COLORS[o.color][1], pos: o.pose.pos, vel: o.pose.vel })) };
+  for (const f of ['./extras.js', './social.js']) try { const e = await (await import(f)).create(ctx); if (e) ext.push(e); } catch (x) { console.error('Dodatek', f, x); }
+}
 let noteT = 0; function note(t, sec = 1.8) { $('note').textContent = t; $('note').classList.add('on'); noteT = sec; }
 $('colors').innerHTML = COLORS.map(([n, c], i) => `<button type="button" style="--c:${c}" aria-label="${n}" title="${n}" data-i="${i}"></button>`).join('');
 const paint = () => document.querySelectorAll('#colors button').forEach((b, i) => b.setAttribute('aria-pressed', i === set.color)); paint();
@@ -167,7 +175,7 @@ function hud(dt, now) {
   let w = ''; if (fly) { if (flight.over > 0) w = `Wróć do kanionu! ${Math.max(0, 4.5 - flight.over).toFixed(1).replace('.', ',')}`; else if (flight.vel.x * T.TX[flight.pro.i] + flight.vel.z * T.TZ[flight.pro.i] < -40) w = 'Zły kierunek'; } if (!net.ok) w = 'Brak połączenia z serwerem'; if ($('warn').textContent !== w) $('warn').textContent = w;
   if (race && room.phase !== 'results') { const t = now - room.startAt; $('time').textContent = fmt(G.finished ?? Math.max(0, t)); } else if (race) $('time').textContent = G.finished ? fmt(G.finished) : 'Koniec wyścigu'; else $('time').textContent = G.lapAt && G.mode === 'fly' ? fmt(now - G.lapAt) : 'Lot swobodny'; $('bestlap').textContent = G.best ? `Najlepsze okrążenie ${fmt(G.best)}` : '';
   // odliczanie
-  let c = ''; if (race) { const t = room.startAt - now; if (t > 0 && racing()) { c = t < 5 ? String(Math.ceil(t)) : ''; if (c && +c !== G.count) { G.count = +c; if (+c <= 3) snd.beep(false); } } else if (t > -1.2 && racing()) { c = 'START'; if (G.count !== 0) { G.count = 0; snd.beep(true); } } } if ($('count').textContent !== c) { $('count').textContent = c; $('count').className = c === 'START' ? 'go' : ''; }
+  let c = ''; if (race) { const t = room.startAt - now; if (t > 0 && racing()) { c = t < 5 ? String(Math.ceil(t)) : ''; if (c && +c !== G.count) { G.count = +c; if (+c <= 3) snd.beep(false); } } else if (t > -1.2 && racing()) { c = 'START'; if (G.count !== 0) { G.count = 0; snd.beep(true); emit('go'); } } } if ($('count').textContent !== c) { $('count').textContent = c; $('count').className = c === 'START' ? 'go' : ''; }
   if ((slowT -= dt) > 0) return; slowT = .12; drawMap(); const L = standings(), i = L.findIndex(p => p.me); $('pos').hidden = !race || i < 0; $('place').textContent = i + 1; $('of').textContent = `/ ${L.length}`; $('lap').textContent = `Okrążenie ${clamp(G.lap + 1, 1, room?.laps ?? 1)} / ${room?.laps ?? 1}`;
   const lead = L[0]; $('board').replaceChildren(...L.slice(0, 10).map((p, n) => { const li = document.createElement('li'); if (p.me) li.className = 'me'; li.style.setProperty('--c', COLORS[p.color][1]); const b = document.createElement('b'), k = document.createElement('i'), s = document.createElement('span'), e = document.createElement('span'); b.textContent = race ? n + 1 : ''; s.textContent = p.name; e.textContent = !race ? '' : p.time != null ? fmt(p.time) : n && lead.time == null ? `+${(Math.max(0, lead.total - p.total) / Math.max(120, p.speed || 200)).toFixed(1).replace('.', ',')}` : ''; li.append(b, k, s, e); return li; }));
   $('lobby').hidden = room?.phase !== 'free'; $('lstate').textContent = others.size ? `Gotowi do startu: ${others.size + 1}` : 'Jesteś sam. Boty dotrzymają Ci tempa.'; if (room?.phase === 'results') $('next').textContent = `Lot swobodny za ${Math.max(0, Math.ceil(room.endAt - now))} s`; else if (race && !racing()) { if (noteT <= 0) note('Trwa wyścig. Dołączysz do następnego.', 3); } else if (race && room.endAt && !G.finished) $('bestlap').textContent = `Do zamknięcia mety: ${Math.max(0, Math.ceil(room.endAt - now))} s`;
@@ -222,6 +230,7 @@ function tick(dt, ms = performance.now()) {
   streaks.update(cam, me.pose.vel, flying && !G.dead ? clamp((s - 150) / 230, 0, 1) * .24 : 0, cam.aspect); passing(s);
   if ((sendT += dt) > .045 && G.mode !== 'attract') { sendT = 0; const p = me.pose, live = G.dead > 0 ? 0 : 1, r = (v, d) => +(v * (d < 0 ? live : 1)).toFixed(Math.abs(d)); net.send({ t: 's', d: [r(p.pos.x, 2), r(p.pos.y, 2), r(p.pos.z, 2), r(p.vel.x, -2), r(p.vel.y, -2), r(p.vel.z, -2), r(p.acc.x, -1), r(p.acc.y, -1), r(p.acc.z, -1), r(p.q.x, 4), r(p.q.y, 4), r(p.q.z, 4), r(p.q.w, 4), r(G.total, 1), (me.ab ? 1 : 0) | (G.dead > 0 ? 2 : 0), r(now, 3)] }); }
   const near = [...others.values(), ...bots].filter(o => o.jet.group.visible).map(o => { P1.subVectors(o.pose.pos, cam.position); const d = P1.length() || 1, vr = P1.dot(ct.subVectors(o.pose.vel, me.pose.vel)) / d; return { d, vr, ab: o.ab, pan: clamp(P1.dot(cl.set(1, 0, 0).applyQuaternion(cam.quaternion)) / d, -1, 1) }; }).sort((a, b) => a.d - b.d); snd.update({ speed: s, ab: me.ab, n: me.pose.n, near: flight.near, alive: !G.dead }, near);
+  for (const e of ext) try { e.update?.(dt, now); } catch (x) { console.error(x); }
   hud(dt, now);
 }
 function frame(ms) {
@@ -238,7 +247,7 @@ async function boot() {
   flight = new Flight(world, course); me = { jet: jets.make(set.color, 1), num: 1, pose: mkPose(), tr: trails(), ab: 0, line: 0, speed: () => me.pose.vel.length(), pos: () => me.pose.pos }; scene.add(me.jet.group); line = T.L * .12;
   bar(.98, 'Rozgrzewam silniki'); await new Promise(r => setTimeout(r)); linePose(line, 190, 0, 4, me.pose); camera(.016, 0); if (renderer.compileAsync) await Promise.race([renderer.compileAsync(scene, cam), new Promise(r => setTimeout(r, 9000))]);
   net = new Net({ room: onRoom, snap: m => { for (const id in m.p) others.get(+id)?.push(m.p[id]); }, bye: m => { const o = others.get(m.id); if (o) { o.dispose(); others.delete(m.id); } }, full: () => note('Serwer jest pełny', 9), link: ok => { if (!ok) { $('online').textContent = 'Brak połączenia z serwerem'; for (const o of others.values()) o.dispose(); others.clear(); } } });
-  ready = true; hello(); $('fly').disabled = false; $('flytext').textContent = 'Leć'; last = performance.now(); requestAnimationFrame(frame);
+  ready = true; loadExtras(); hello(); $('fly').disabled = false; $('flytext').textContent = 'Leć'; last = performance.now(); requestAnimationFrame(frame);
   if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) window.gra = { linePose, mkPose, V3, G, T, world, course, flight, me, others, net, set, renderer, cam, tick, composer, view, keys: key, get bots() { return bots; }, get room() { return room; }, setQuality, scene }; // podgląd do testów
 }
 boot().catch(e => { console.error(e); $('flytext').textContent = 'Nie udało się wczytać gry'; $('online').textContent = String(e?.message ?? e); });
