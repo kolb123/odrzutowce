@@ -8,6 +8,7 @@ import { SceneBlurPass, Streaks } from './post.js';
 import { Course, place } from './obstacles.js';
 import { JetFactory, Trail, COLORS, JETS } from './jet.js';
 import { Fx, Wrecks } from './crash.js';
+import { Blasts } from './blast.js';
 import { Water } from './water.js';
 import { Ejection } from './eject.js';
 import { ExtraSound } from './audio-extra.js';
@@ -18,7 +19,7 @@ import { Sound } from './audio.js';
 const $ = id => document.getElementById(id), V3 = THREE.Vector3, clamp = (x, a, b) => Math.min(b, Math.max(a, x)), lerp = (a, b, t) => a + (b - a) * t;
 const store = { get(k, d) { try { return localStorage.getItem('k900.' + k) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('k900.' + k, v); } catch { /* prywatne okno */ } } };
 const fmt = t => { if (t == null || !isFinite(t)) return '–'; const c = Math.floor(t * 100 + .5), m = Math.floor(c / 6000); return `${m}:${String(Math.floor(c / 100) % 60).padStart(2, '0')},${String(c % 100).padStart(2, '0')}`; };
-const CRASH = { arch: 'Rozbity o łuk skalny', pillars: 'Rozbity o iglicę', slab: 'Rozbity o powaloną skałę', tunnel: 'Rozbity w tunelu', bridge: 'Rozbity o most', turbines: 'Trafiony wiatrakiem', cable: 'Rozbity o kolejkę linową', start: 'Rozbity o bramę startową' };
+const CRASH = { arch: 'Rozbity o łuk skalny', pillars: 'Rozbity o iglicę', slab: 'Rozbity o powaloną skałę', tunnel: 'Rozbity w tunelu', bridge: 'Rozbity o most', turbines: 'Trafiony wiatrakiem', cable: 'Rozbity o kolejkę linową', start: 'Rozbity o bramę startową', water: 'Roztrzaskany o wodę' };
 const BOTS = ['Bot Iskra', 'Bot Orlik', 'Bot Bielik', 'Bot Kania', 'Bot Jastrząb', 'Bot Pustułka', 'Bot Sokół'];
 const FORM_V = 150;   // prędkość dolotu w szyku podczas odliczania
 
@@ -38,7 +39,7 @@ function resize() { const w = innerWidth, h = innerHeight, d = Math.min(devicePi
 addEventListener('resize', resize);
 
 // ---- stan ------------------------------------------------------------
-const world = new World(), jets = new JetFactory(), snd = new Sound(), sfx = new ExtraSound(snd); let course, flight, me, parts, wrecks, water, pilot, streaks, net, ready = false;
+const world = new World(), jets = new JetFactory(), snd = new Sound(), sfx = new ExtraSound(snd); let course, flight, me, parts, wrecks, blasts, water, pilot, streaks, net, ready = false;
 const others = new Map();                       // id -> zdalny pilot
 let bots = [], room = null, flying = false;     // flying = gracz zamknął menu
 const G = { mode: 'attract', total: 0, lap: 0, lapAt: 0, best: null, finished: null, gate: 0, dead: 0, ghost: 0, view: +store.get('view', 0), gridS: 0, gridU: 0, gridY: 0, raceSeed: 0, count: 0, streak: 0 };
@@ -129,6 +130,7 @@ function styleTick(dt) {
 function eject() { me.jet.group.position.copy(flight.pos); me.jet.group.quaternion.copy(flight.q); wrecks.spawn(me.jet, flight.pos, flight.q, flight.vel, { coast: true, vol: .7 }); pilot.start(flight.pos, flight.q, flight.vel); G.wreck = null; G.eject = pilot; G.dead = 8; G.wreckT = 0; G.shake = .8; me.jet.group.visible = false; ST.pts = 0; ST.t = 0; ST.set.clear(); cc.pos.copy(cam.position); cc.vel.copy(flight.vel).multiplyScalar(.45); cc.look.copy(flight.pos); sfx.eject(); note('Katapulta!', 1.6); emit('eject', { pos: flight.pos.clone() }); }
 function crash() { ST.pts = 0; ST.t = 0; ST.mul = 1; ST.set.clear();
   emit('crash', { pos: flight.pos.clone(), vel: flight.vel.clone() }); const hit = flight.hitPt === 2 ? 'L' : flight.hitPt === 3 ? 'R' : null; me.jet.group.position.copy(flight.pos); me.jet.group.quaternion.copy(flight.q);
+  if (flight.hitKind === 'water') { water.splash(flight.pos, flight.vel, 1.6, false); sfx.splash(1.6, false); }
   G.wreck = wrecks.spawn(me.jet, flight.pos, flight.q, flight.vel, { hit, normal: flight.hitN, own: true }); G.dead = hit ? 4.2 : 3.4; G.wreckT = 0; G.shake = 1.3; me.jet.group.visible = false; cc.pos.copy(cam.position); cc.vel.copy(flight.vel).multiplyScalar(.16); cc.look.copy(flight.pos);
   note(hit && flight.over < 4 ? `Urwane skrzydło: ${(CRASH[flight.hitKind] ?? 'Rozbity o skały').toLowerCase()}` : flight.over > 4 ? 'Wypadłeś z kanionu' : CRASH[flight.hitKind] ?? 'Rozbity o skały', 2.4); flight.hitKind = flight.hitN = null; }
 function progress(dt) {
@@ -150,7 +152,7 @@ async function loadExtras() {
   const ctx = { THREE, scene, camera: cam, renderer, world, course, T, place, SUN, snd, net, note, hud: $('hud'), quality: () => quality, flying: () => flying, room: () => room,
     me: { get pos() { return me.pose.pos; }, get vel() { return me.pose.vel; }, get quat() { return me.pose.q; }, get speed() { return me.speed(); }, get ab() { return me.ab; }, get dead() { return G.dead > 0; }, get gate() { return G.gate; }, get color() { return COLORS[set.color][1]; } },
     others: () => [...others.values(), ...bots].filter(o => o.jet.group.visible).map(o => ({ id: o.id, name: o.name, color: COLORS[o.color][1], pos: o.pose.pos, vel: o.pose.vel })) };
-  for (const f of ['./extras.js', './social.js']) try { const e = await (await import(f)).create(ctx); if (e) ext.push(e); } catch (x) { console.error('Dodatek', f, x); }
+  for (const f of ['./extras.js', './social.js', './death.js']) try { const e = await (await import(f)).create(ctx); if (e) ext.push(e); } catch (x) { console.error('Dodatek', f, x); }
 }
 let noteT = 0; function note(t, sec = 1.8) { $('note').textContent = t; $('note').classList.add('on'); noteT = sec; }
 $('colors').innerHTML = COLORS.map(([n, c], i) => `<button type="button" style="--c:${c}" aria-label="${n}" title="${n}" data-i="${i}"></button>`).join('');
@@ -258,7 +260,7 @@ function tick(dt, ms = performance.now()) {
   const vis = !(G.view === 1 && flying && G.mode !== 'attract') || G.dead > 0; me.jet.group.position.copy(me.pose.pos); me.jet.group.quaternion.copy(me.pose.q); if (!G.dead) me.jet.group.visible = !(G.ghost > 0 && flying && Math.floor(performance.now() / 90) % 2) ; const t = now % 1000;
   me.jet.update(dt, t, { ab: me.ab, n: me.pose.n, yaw: G.mode === 'fly' ? flight.input.yaw : 0, brake: G.mode === 'fly' && flight.input.brake, dist: cam.position.distanceTo(me.pose.pos) }); trail(me, me.pose, dt, !G.dead && vis);
   for (const o of [...others.values(), ...bots]) { if (o.at) { o.jet.group.position.copy(o.pose.pos); o.jet.group.quaternion.copy(o.pose.q); if (o.dead && !o.wasDead) { emit('rcrash', { name: o.name, pos: o.pose.pos.clone() }); if (o.pose.pos.distanceTo(cam.position) < 2500) wrecks.spawn(o.jet, o.pose.pos, o.pose.q, o.lastVel ?? o.pose.vel, { normal: world.normal(o.pose.pos.x, o.pose.pos.z, new V3()), vol: clamp(220 / o.pose.pos.distanceTo(cam.position), 0, .8), coast: !!o.ej }); } o.wasDead = o.dead; } o.jet.update(dt, t, { ab: o.ab, n: o.pose.n, dist: cam.position.distanceTo(o.pose.pos) }); trail(o, o.pose, dt, o.jet.group.visible); }
-  const slow = G.wreck ? lerp(.32, 1, clamp((G.wreckT - .55) / .9, 0, 1)) : 1; wrecks.update(dt, slow); parts.update(dt * (G.dead > 0 ? slow : 1)); world.update(cam.position, t, detail);
+  const slow = G.wreck ? lerp(.32, 1, clamp((G.wreckT - .55) / .9, 0, 1)) : 1; wrecks.update(dt, slow); parts.update(dt * (G.dead > 0 ? slow : 1)); blasts.update(dt * (G.dead > 0 ? slow : 1), cam); world.update(cam.position, t, detail);
   sun.target.position.copy(me.pose.pos).addScaledVector(P1.copy(me.pose.vel).normalize(), 130); const tx = 460 / sun.shadow.mapSize.x * 8; for (const k of ['x', 'y', 'z']) sun.target.position[k] = Math.round(sun.target.position[k] / tx) * tx; sun.position.copy(sun.target.position).addScaledVector(SUN, 600);
   const mach = flight.speed / 343; if (G.mode === 'fly' && !G.dead) { if (mach > 1.01 && !G.super) { G.super = true; emit('mach', { on: true }); style('Bariera dźwięku', 300); note('Bariera dźwięku!', 1.4); snd.sonic ? snd.sonic(1) : snd.boom(.45); G.shake = .5; cone.t = 0; } else if (mach < .97) G.super = false; } cone.update(dt);
   const s = me.speed(), u = view.mat.uniforms; u.red.value = lerp(u.red.value, flying && G.mode === 'fly' ? clamp((flight.n - 12.5) / 5, 0, .6) : 0, dt * 3); u.wet.value = G.wet ?? 0; u.uw.value = lerp(u.uw.value, cam.position.y < 0 ? 1 : 0, 1 - Math.exp(-dt * 14)); u.asp.value = cam.aspect; u.time.value = t % 600; view.dt = dt; view.shutter = flying ? 1 / 55 : 1 / 120;
@@ -279,11 +281,11 @@ const bar = (f, t) => { $('bar').style.width = f * 100 + '%'; if (t) $('flytext'
 async function boot() {
   await Promise.race([document.fonts.load('900 40px "Saira Condensed"'), new Promise(r => setTimeout(r, 2500))]).catch(() => {});
   setQuality(set.qual === 'auto' ? 2 : +set.qual); await world.build(bar, quality === 0); scene.add(world.group); bar(.92, 'Stawiam przeszkody'); await new Promise(r => setTimeout(r)); course = new Course(world); scene.add(course.group); world.roofs(course.items.filter(i => i.kind === 'tunnel').map(i => ({ ...i.shapes[0] })));
-  bar(.95, 'Maluję odrzutowce'); await new Promise(r => setTimeout(r)); jets.low = quality === 0; await jets.load(world, set.jet); scene.environment = world.environment(renderer); scene.environmentIntensity = .75; parts = new Fx(scene, world, quality === 0 ? 800 : 1500); streaks = new Streaks(scene);
-  flight = new Flight(world, course); wrecks = new Wrecks(scene, world, course, jets, parts, snd); cone.make(); water = new Water(scene, world, parts); pilot = new Ejection(scene, world, parts); flight.setJet(JETS[set.jet], jets.types[set.jet].meta); me = { jet: jets.make(set.jet, set.color, 1), num: 1, pose: mkPose(), tr: trails(), ab: 0, line: 0, speed: () => me.pose.vel.length(), pos: () => me.pose.pos }; scene.add(me.jet.group); line = T.L * .12;
+  bar(.95, 'Maluję odrzutowce'); await new Promise(r => setTimeout(r)); jets.low = quality === 0; await jets.load(world, set.jet); scene.environment = world.environment(renderer); scene.environmentIntensity = .75; parts = new Fx(scene, world, quality === 0 ? 1100 : 3000); streaks = new Streaks(scene);
+  flight = new Flight(world, course); wrecks = new Wrecks(scene, world, course, jets, parts, snd); blasts = new Blasts(scene, world, parts, snd, wrecks, quality); parts.big = (p, v, k) => blasts.add(p, v, k, k < .6); cone.make(); water = new Water(scene, world, parts); pilot = new Ejection(scene, world, parts); flight.setJet(JETS[set.jet], jets.types[set.jet].meta); me = { jet: jets.make(set.jet, set.color, 1), num: 1, pose: mkPose(), tr: trails(), ab: 0, line: 0, speed: () => me.pose.vel.length(), pos: () => me.pose.pos }; scene.add(me.jet.group); line = T.L * .12;
   bar(.98, 'Rozgrzewam silniki'); await new Promise(r => setTimeout(r)); linePose(line, 190, 0, 4, me.pose); camera(.016, 0); if (renderer.compileAsync) await Promise.race([renderer.compileAsync(scene, cam), new Promise(r => setTimeout(r, 9000))]);
   net = new Net({ room: onRoom, snap: m => { for (const id in m.p) others.get(+id)?.push(m.p[id]); }, bye: m => { const o = others.get(m.id); if (o) { o.dispose(); others.delete(m.id); } }, full: () => note('Serwer jest pełny', 9), link: ok => { if (!ok) { $('online').textContent = 'Brak połączenia z serwerem'; for (const o of others.values()) o.dispose(); others.clear(); } } });
   ready = true; loadExtras(); hello(); $('fly').disabled = false; $('flytext').textContent = 'Leć'; last = performance.now(); requestAnimationFrame(frame);
-  if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) window.gra = { water, pilot, eject, ST, sfx, wrecks, jets, pickJet, crash,  linePose, mkPose, V3, G, T, world, course, flight, me, others, net, set, renderer, cam, tick, composer, view, keys: key, get bots() { return bots; }, get room() { return room; }, setQuality, scene }; // podgląd do testów
+  if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) window.gra = { blasts, parts, water, pilot, eject, ST, sfx, wrecks, jets, pickJet, crash,  linePose, mkPose, V3, G, T, world, course, flight, me, others, net, set, renderer, cam, tick, composer, view, keys: key, get bots() { return bots; }, get room() { return room; }, setQuality, scene }; // podgląd do testów
 }
 boot().catch(e => { console.error(e); $('flytext').textContent = 'Nie udało się wczytać gry'; $('online').textContent = String(e?.message ?? e); });

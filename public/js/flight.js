@@ -15,7 +15,7 @@ export class Flight {
   setJet(spec, meta) { this.k = spec ?? { speed: 1, accel: 1, turn: 1, roll: 1 }; const h = meta?.half ?? 6.4, a = meta?.nose ?? 9.5, b = meta?.tail ?? 8.5, t = meta?.tip ?? [6.4, 0, 3]; this.pts = [[0, 0, 0, 1], [0, -.1, a - 1.4, .45], [-h + .25, t[1], -t[2] + .8, .35], [h - .25, t[1], -t[2] + .8, .35], [0, .2, -b + 1.4, .9]]; }
   reset(s, u, y, speed) {
     const o = T.at(s, {}); this.pos.set(o.x + o.rx * u, y, o.z + o.rz * u); this.vel.set(o.tx, 0, o.tz).multiplyScalar(speed); this.up.set(0, 1, 0); this.speed = speed; this.n = 1; this.nCmd = 1; this.ax = this.ay = 0; this.ab = 0; this.roll = this.pitch = 0; this.p = this.pr = this.vx = this.vy = this.alpha = this.beta = 0; this.acc.set(0, 0, 0);
-    this.sub = this.skim = this.dive = 0; this.inW = false; this.minV = 120; this.vb = 0; this.vroll = 0; this.fuel ??= 60; this.dead = 0; this.near = 99; this.scrape = 0; this.over = 0; T.project(this.pos.x, this.pos.z, -1, this.pro); this.orient();
+    this.sub = this.skim = this.dive = 0; this.deep = 0; this.inW = false; this.minV = 120; this.vb = 0; this.vroll = 0; this.fuel ??= 60; this.dead = 0; this.near = 99; this.scrape = 0; this.over = 0; T.project(this.pos.x, this.pos.z, -1, this.pro); this.orient();
   }
   orient() { // dziób = kierunek lotu + kąt natarcia
     f.copy(this.vel).normalize(); u.copy(this.up).addScaledVector(f, -this.up.dot(f)).normalize(); this.up.copy(u); r.crossVectors(f, u); m.makeBasis(r, u, tmp.copy(f).negate()); this.q.setFromRotationMatrix(m); qd.setFromAxisAngle(tmp.set(1, 0, 0), this.alpha); this.q.multiply(qd); qd.setFromAxisAngle(tmp.set(0, 1, 0), -this.beta); this.q.multiply(qd); if (this.vroll) { qd.setFromAxisAngle(tmp.set(0, 0, -1), this.vroll); this.q.multiply(qd); }
@@ -61,6 +61,8 @@ export class Flight {
     // przejście przez powierzchnię: uderzenie zależy od kąta, a zdarzenie `surf` odbiera grafika i dźwięk
     if (!this.inW && river && this.pos.y < .2) { this.inW = true; const vy = -this.vel.y, slam = clamp((vy - 14) / 110, 0, 1); this.surf = { out: false, k: clamp(.35 + vy / 75, .35, 1.6) }; this.vel.multiplyScalar(1 - .34 * slam); this.vel.y *= 1 - .45 * slam; this.speed = this.vel.length(); }
     else if (this.inW && (this.pos.y > 1.5 || !river)) { this.inW = false; if (this.pos.y > 1) this.surf = { out: true, k: clamp(.3 + this.vel.y / 45, .3, 1.35) }; }
+    // muśnięcie skrzydłem albo ślizg są bezpieczne, ale maszyna całkiem pod wodą (albo uderzająca w nią stromo) się rozpada
+    this.deep = river && this.pos.y < -2.2 ? this.deep + dt : 0; if (!ghost && (this.deep > .1 || (river && this.pos.y < -.6 && this.vel.y < -46))) { this.hitKind = 'water'; this.hitPt = 0; this.hitN = new V3(0, 1, 0); return 'crash'; }
     // za wysoko albo poza kanionem
     const out = this.pos.y > T.rim(this.pro.s) + 55 || Math.abs(this.pro.u) > T.width(this.pro.s) + 230; this.over = out ? this.over + dt : Math.max(0, this.over - dt * 2); if (this.over > 4.5) return 'crash';
     return null;
