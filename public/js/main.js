@@ -35,10 +35,16 @@ const sun = new THREE.DirectionalLight(new THREE.Color(1, .925, .82), 6.4); sun.
 const target = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false }), composer = new EffectComposer(renderer, target);
 const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), .22, .6, 1.6);
 const view = new SceneBlurPass(scene, cam); composer.addPass(view); composer.addPass(bloom); composer.addPass(new OutputPass());
-let quality = 2, detail = 1.3;
-function setQuality(q) { quality = q; detail = [.55, .9, 1.4][q]; const s = [1024, 2048, 4096][q]; if (sun.shadow.mapSize.x !== s) { sun.shadow.mapSize.set(s, s); sun.shadow.map?.dispose(); sun.shadow.map = null; } bloom.enabled = q > 0; view.samples = [0, 4, 4][q]; view.steps = [7, 11, 18][q]; resize(); }
-function resize() { const w = innerWidth, h = innerHeight, d = Math.min(devicePixelRatio, [.7, 1, 1.5][quality]); renderer.setPixelRatio(d); composer.setPixelRatio(d); renderer.setSize(w, h, false); composer.setSize(w, h); cam.aspect = w / h; cam.updateProjectionMatrix(); }
+const SCALE = [1, .85, .72, .62], res = { i: 0, lock: false, wait: 12, up: 0, base: 0 }; let quality = 2, detail = 1.3;
+function setQuality(q) { quality = q; detail = [.55, .9, 1.4][q]; const s = [1024, 2048, 4096][q]; if (sun.shadow.mapSize.x !== s) { sun.shadow.mapSize.set(s, s); sun.shadow.map?.dispose(); sun.shadow.map = null; } bloom.enabled = q > 0; view.samples = [0, 2, 4][q]; view.steps = [7, 11, 18][q]; resize(); }
+function resize() { const w = innerWidth, h = innerHeight, d = Math.min(devicePixelRatio, [.7, 1, 1.5][quality]) * SCALE[res.i]; renderer.setPixelRatio(d); composer.setPixelRatio(d); renderer.setSize(w, h, false); composer.setSize(w, h); cam.aspect = w / h; cam.updateProjectionMatrix(); }
 addEventListener('resize', resize);
+/** Grafika automatyczna: najpierw zmniejsza rozdzielczość obrazu, dopiero potem jakość. Gdy to nic nie daje (np. ekran 50 Hz), wraca do pełnej. */
+function tune(f) {
+  const now = performance.now() / 1000; if (f < 55 && !res.lock) { if (res.i < SCALE.length - 1) { if (!res.i) res.base = f; res.i++; res.up = now + res.wait; resize(); return; } if (f < res.base * 1.08) { res.i = 0; res.lock = true; resize(); } }
+  else if (f > 58 && res.i && now > res.up) { res.i--; res.wait = Math.min(180, res.wait * 2); res.up = now + res.wait; resize(); return; }
+  if (f < 44 && quality > 0) setQuality(quality - 1);
+}
 
 // ---- stan ------------------------------------------------------------
 const world = new World(), jets = new JetFactory(), snd = new Sound(), sfx = new ExtraSound(snd); let course, flight, me, parts, wrecks, blasts, sam, water, pilot, streaks, net, ready = false;
@@ -151,10 +157,10 @@ function progress(dt) {
 // Dodatkowe moduły (extras.js, social.js) dostają wspólny kontekst i zdarzenia: gate, crash, rcrash, lap, go, finish, mach
 const ext = [], emit = (n, d = {}) => { for (const e of ext) try { e.event?.(n, d); } catch (x) { console.error(x); } };
 async function loadExtras() {
-  const ctx = { THREE, scene, camera: cam, renderer, world, course, T, place, SUN, snd, net, note, hud: $('hud'), quality: () => quality, flying: () => flying, room: () => room,
+  const ctx = { THREE, scene, camera: cam, renderer, world, course, T, place, SUN, snd, net, note, hud: $('hud'), quality: () => quality, flying: () => flying, room: () => room, G, ST, style, emit, get flight() { return flight; },
     me: { get pos() { return me.pose.pos; }, get vel() { return me.pose.vel; }, get quat() { return me.pose.q; }, get speed() { return me.speed(); }, get ab() { return me.ab; }, get dead() { return G.dead > 0; }, get gate() { return G.gate; }, get color() { return COLORS[set.color][1]; } },
     others: () => [...others.values(), ...bots].filter(o => o.jet.group.visible).map(o => ({ id: o.id, name: o.name, color: COLORS[o.color][1], pos: o.pose.pos, vel: o.pose.vel })) };
-  for (const f of ['./extras.js', './social.js', './death.js']) try { const e = await (await import(f)).create(ctx); if (e) ext.push(e); } catch (x) { console.error('Dodatek', f, x); }
+  for (const f of ['./extras.js', './social.js', './death.js', './tricks.js']) try { const e = await (await import(f)).create(ctx); if (e) ext.push(e); } catch (x) { console.error('Dodatek', f, x); }
 }
 let noteT = 0; function note(t, sec = 1.8) { $('note').textContent = t; $('note').classList.add('on'); noteT = sec; }
 $('colors').innerHTML = COLORS.map(([n, c], i) => `<button type="button" style="--c:${c}" aria-label="${n}" title="${n}" data-i="${i}"></button>`).join('');
@@ -162,7 +168,7 @@ const paint = () => document.querySelectorAll('#colors button').forEach((b, i) =
 $('colors').onclick = e => { const i = e.target.dataset.i; if (i === undefined) return; set.color = +i; store.set('color', i); paint(); me?.jet.setLook(set.color); hello(); };
 $('name').value = set.name; $('ctl').value = set.ctl; $('assist').checked = set.assist; $('invert').checked = set.invert; $('qual').value = set.qual;
 $('ctl').onchange = e => { set.ctl = e.target.value; store.set('ctl', set.ctl); }; $('assist').onchange = e => { set.assist = e.target.checked; store.set('assist', +set.assist); }; $('invert').onchange = e => { set.invert = e.target.checked; store.set('invert', +set.invert); };
-$('qual').onchange = e => { set.qual = e.target.value; store.set('qual', set.qual); setQuality(set.qual === 'auto' ? 2 : +set.qual); };
+$('qual').onchange = e => { set.qual = e.target.value; store.set('qual', set.qual); res.i = 0; res.lock = false; setQuality(set.qual === 'auto' ? 2 : +set.qual); };
 const hello = () => net?.hello({ name: $('name').value.trim() || 'Pilot', color: set.color, jet: set.jet });
 function pickJet(i) { set.jet = (i + JETS.length) % JETS.length; store.set('jet', set.jet); showJet(); hello(); if (!me) return; me.jet.setKind(set.jet); jets.type(set.jet, false).then(() => { if (jets.types[set.jet]) flight.setJet(JETS[set.jet], jets.types[set.jet].meta); }, () => {}); }
 function showJet() { const j = JETS[set.jet]; $('jname').textContent = j.name; $('jinfo').textContent = j.info; $('jstats').replaceChildren(...[['Prędkość', j.speed, .97, 1.04], ['Zwrotność', j.turn, .93, 1.09], ['Przyspieszenie', j.accel, .93, 1.12]].map(([n, v, a, b]) => { const r = document.createElement('div'), s = document.createElement('span'), i = document.createElement('i'); s.textContent = n; i.style.setProperty('--v', (.2 + .8 * (v - a) / (b - a)) * 100 + '%'); r.append(s, i); return r; })); }
@@ -279,7 +285,7 @@ function tick(dt, ms = performance.now()) {
 }
 function frame(ms) {
   requestAnimationFrame(frame); const raw = (ms - last) / 1000; last = ms; const dt = clamp(raw, .0005, .1); tick(dt, ms); composer.render(dt);
-  if (raw < .5) { fpsT += raw; fpsN++; } if (fpsT > 3) { G.fps = fpsN / fpsT; if (set.qual === 'auto' && G.fps < 44 && quality > 0 && flying && document.hasFocus()) setQuality(quality - 1); fpsT = fpsN = 0; }
+  if (raw < .5) { fpsT += raw; fpsN++; } if (fpsT > 3) { G.fps = fpsN / fpsT; if (set.qual === 'auto' && flying && document.hasFocus()) tune(G.fps); fpsT = fpsN = 0; }
 }
 
 // ---- start -------------------------------------------------------------------

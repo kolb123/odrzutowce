@@ -62,7 +62,7 @@ export function create(ctx) {
   net.on.best = m => {
     const what = m.kind === 'lap' ? 'okrążenia' : `wyścigu (${m.kind} okr.)`, mine = m.id === net.id; if (m.place > 3 && !mine) return;
     info(m.place === 1 ? `Rekord ${what}: ${m.name} ${fmt(m.time)}` : `${m.name}: ${m.place}. czas ${what}, ${fmt(m.time)}`, '#d8ff3e', 9);
-    if (m.place === 1) setTimeout(() => ctx.note(mine ? 'Nowy rekord trasy!' : `Rekord trasy: ${m.name}`, 3), 2400); // po napisie z czasem okrążenia
+    if (m.place === 1 && mine) ctx.emit?.('record', m); if (m.place === 1) setTimeout(() => ctx.note(mine ? 'Nowy rekord trasy!' : `Rekord trasy: ${m.name}`, 3), 2400); // po napisie z czasem okrążenia
   };
   net.send({ t: 'rec' }); // tabela mogła przyjść, zanim ten moduł się wczytał
 

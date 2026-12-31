@@ -19,7 +19,7 @@ export class Order {
     const list = []; for (const o of this.ctx.others()) { const p = room.players.find(q => q.id === o.id); if (p && !p.racing) continue; const v = this.total(o.id, o.pos, t, age < 15); if (v !== null && v < end) list.push({ id: o.id, name: o.name, v }); }
     let msg = null; const all = [{ id: 'me', v: my }, ...list].sort((a, b) => b.v - a.v), top = all[0];
     if (all.length > 1 && top.id !== this.lead && top.v - all[1].v > GAP) { if (this.next?.id !== top.id) this.next = { id: top.id, t }; else if (t - this.next.t > HOLD) { const first = this.lead === null; this.lead = top.id; if (!first) msg = top.id === 'me' ? 'Obejmujesz prowadzenie' : `${top.name} obejmuje prowadzenie`; } } else this.next = null;
-    for (const o of list) { const d = my - o.v, a = this.ahead.get(o.id) ?? { on: d > 0, t: null }; this.ahead.set(o.id, a); if (Math.abs(d) < GAP || (d > 0) === a.on) { a.t = null; continue; } a.t ??= t; if (t - a.t < HOLD) continue; a.on = d > 0; a.t = null; if (!msg && !me.dead) msg = a.on ? `Wyprzedzasz: ${o.name}` : `${o.name} Cię wyprzedza`; }
+    for (const o of list) { const d = my - o.v, a = this.ahead.get(o.id) ?? { on: d > 0, t: null }; this.ahead.set(o.id, a); if (Math.abs(d) < GAP || (d > 0) === a.on) { a.t = null; continue; } a.t ??= t; if (t - a.t < HOLD) continue; a.on = d > 0; a.t = null; if (a.on && !me.dead && age > WARM) this.ctx.emit?.('pass', { name: o.name }); if (!msg && !me.dead) msg = a.on ? `Wyprzedzasz: ${o.name}` : `${o.name} Cię wyprzedza`; }
     if (msg && age > WARM && t - this.at > PAUSE) { this.at = t; this.say(msg); }
   }
 }
