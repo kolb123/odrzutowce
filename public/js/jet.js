@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { asset, noise, rng } from './world.js';
+import { WIDE, flameGeometry, flameMaterial, nozzleMaterial } from './flame.js';
 
 export const COLORS = [['Szkarłat', '#c4161a'], ['Kobalt', '#1450d2'], ['Limonka', '#8fc412'], ['Pomarańcz', '#ea5a0a'], ['Turkus', '#0fa8a0'], ['Fiolet', '#6b2fc4'], ['Biel', '#e9e8e2'], ['Grafit', '#17191d']];
 /** Różnice są niewielkie, żeby wygrywał pilot, a nie maszyna. */
@@ -13,13 +14,6 @@ export const JETS = [
   { id: 'grom', name: 'Grom', info: 'Ciężki, dwa silniki, najszybszy', speed: 1.03, accel: 1.03, turn: .96, roll: .88 }];
 const v3 = (x, y, z) => new THREE.Vector3(x, y, z), CDN = 'https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/libs/draco/gltf/';
 
-const FLAME_V = 'varying vec2 vUv; varying vec3 vN, vV; void main(){ vUv = uv; vec4 p = modelViewMatrix * vec4(position, 1.); vN = normalize(normalMatrix * normal); vV = normalize(-p.xyz); gl_Position = projectionMatrix * p; }';
-const FLAME_F = `varying vec2 vUv; varying vec3 vN, vV; uniform float power, time; uniform sampler2D tNoise;
-void main(){ float x = clamp(1. - vUv.y, 0., .999), edge = pow(abs(dot(normalize(vN + 1e-5), normalize(vV))) + 1e-4, 1.6);
-  float tur = texture2D(tNoise, vec2(vUv.x * 2., x * .7 - time * 2.6)).r, dia = pow(.5 + .5 * cos(x * 6.2831 * 6. - .5), 6.) * exp(-x * 4.6) * smoothstep(.02, .1, x);
-  float body = pow(1. - x, 2.2) * edge * (.55 + .9 * tur); vec3 c = mix(vec3(1., .40, .13), vec3(.40, .46, 1.), smoothstep(0., .45, x) * .7) * body * .62;
-  c += vec3(1., .74, .46) * dia * edge * 1.9; c += vec3(1., .82, .62) * exp(-x * 17.) * 4.5 * edge; gl_FragColor = vec4(c * power * (.9 + .1 * sin(time * 97.)), 1.); }`;
-
 export class JetFactory {
   constructor(low) { this.low = low; this.types = []; this.wait = []; }
   /** Najpierw maszyna gracza, reszta dociąga się w tle. */
@@ -28,7 +22,7 @@ export class JetFactory {
     this.draco = new DRACOLoader().setDecoderPath(CDN); this.loader = new GLTFLoader().setDRACOLoader(this.draco);
     const std = (o, solid = true) => world.patch(new THREE.MeshStandardMaterial(o), solid ? function jetpart(sh) { sh.fragmentShader = sh.fragmentShader.replace('#include <dithering_fragment>', '#include <dithering_fragment>\ngl_FragColor.a = 0.;'); } : undefined), hot = (r, g, b) => new THREE.MeshBasicMaterial({ color: new THREE.Color(r, g, b) });
     this.mats = { glass: std({ color: 0x1c160c, metalness: .35, roughness: .05, transparent: true, opacity: .46, envMapIntensity: 2.6 }, false), cock: std({ vertexColors: true, roughness: .66 }), dark: std({ color: 0x050506, roughness: .92 }), lens: std({ color: 0x07070b, metalness: .9, roughness: .07, envMapIntensity: 1.5 }), strip: std({ color: 0x8a9a62, emissive: 0x9fd060, emissiveIntensity: .22, roughness: .6 }), screen: std({ color: 0x010202, emissive: 0x2fd0a0, emissiveIntensity: .9 }), navR: hot(7, .15, .1), navG: hot(.1, 6, 1) };
-    this.flameGeo = new THREE.CylinderGeometry(1, .16, 1, 28, 24, true).rotateX(-Math.PI / 2).translate(0, 0, .5);
+    this.flameGeo = flameGeometry();
     await this.type(first, true); this.rest = (async () => { for (let i = 0; i < JETS.length; i++) if (!this.types[i]) await this.type(i, false).catch(e => console.error('Model', JETS[i].id, e)); })();
   }
   type(i, own) { return this.wait[i] ??= this.fetchType(i, own).catch(e => { this.wait[i] = null; throw e; }); }
@@ -58,33 +52,34 @@ export class JetFactory {
 class Jet {
   constructor(F, kind, color, num) {
     this.F = F; this.group = new THREE.Group(); this.accent = { value: new THREE.Color(COLORS[color][1]) }; this.num = num; this.ab = 0; this.prevQ = new THREE.Quaternion(); this.rate = v3(0, 0, 0); this.dist = 0;
-    this.fl = { power: { value: 0 }, time: { value: 0 }, tNoise: F.world.uni.tNoise }; this.flameMat = new THREE.ShaderMaterial({ uniforms: this.fl, vertexShader: FLAME_V, fragmentShader: FLAME_F, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }); this.burn = new THREE.MeshBasicMaterial({ color: 0x000000 });
+    this.fl = { power: { value: 0 }, time: { value: 0 }, tNoise: F.world.uni.tNoise }; this.flameMat = flameMaterial(this.fl); 
     this.halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: F.dot, color: 0xff7a30, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, fog: false })); this.group.add(this.halo);
     this.vapor = [-1, 1].map(sx => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: F.puff, color: 0xffffff, transparent: true, opacity: 0, depthWrite: false })); s.userData.sx = sx; s.scale.set(6.2, 1.6, 1); s.renderOrder = 5; this.group.add(s); return s; }); this.setKind(kind);
   }
   setKind(kind) {
     const F = this.F, T = F.types[kind] ?? F.types.find(Boolean); this.want = kind; if (!F.types[kind]) F.type(kind, false).then(() => { if (this.want === kind && !this.gone) this.setKind(kind); }, () => {}); if (this.T === T) return; this.T = T; this.clearBody();
-    const B = this.body = new THREE.Group(), hull = this.hull = F.hullMaterial(T, this.accent), M = { ...F.mats, hull, glow: this.burn }; this.detail = new THREE.Group(); this.fine = new THREE.Group(); this.movers = [];
+    const B = this.body = new THREE.Group(), hull = this.hull = F.hullMaterial(T, this.accent), [gx, gy, , gr] = T.meta.noz[0], M = { ...F.mats, hull, glow: this.burn = nozzleMaterial(this.fl, [gx, gy, gr]) }; this.detail = new THREE.Group(); this.fine = new THREE.Group(); this.movers = [];
     const add = (geo, mat, to, cast = true) => { const m = new THREE.Mesh(geo, mat); m.castShadow = cast; m.receiveShadow = false; to.add(m); return m; };
     for (const [n, geo] of Object.entries(T.parts)) {
       if (n === 'low') { this.far = add(geo, hull, B); this.far.visible = false; } else if (n.startsWith('mv_')) { const h = T.meta.hinges[n.slice(3)]; if (!h) continue; const a = v3(h[0], h[2], -h[1]), b = v3(h[3], h[5], -h[4]), ax = b.sub(a).normalize(); if ((Math.abs(ax.y) > .7 ? ax.y : ax.x) < 0) ax.negate(); const p = new THREE.Group(), m = add(geo, hull, p); p.position.copy(a); m.position.copy(a).negate(); this.detail.add(p); this.movers.push({ p, ax, n: n.slice(3), a: 0 }); }
       else { const m = add(geo, M[n] ?? M.dark, /cock|screen|lens|dark/.test(n) ? this.fine : this.detail, n !== 'glass' && !/nav|strip|glow|screen/.test(n)); if (n === 'glass') m.renderOrder = 3; }
     }
-    this.detail.add(this.fine); B.add(this.detail); this.flames = T.meta.noz.map(([x, y, z, r]) => { const m = new THREE.Mesh(F.flameGeo, this.flameMat); m.position.set(x, y, z - .45); m.userData.r = r * .9; m.renderOrder = 4; B.add(m); return m; });
+    this.detail.add(this.fine); B.add(this.detail); this.flames = T.meta.noz.map(([x, y, z, r]) => { const m = new THREE.Mesh(F.flameGeo, this.flameMat); m.position.set(x, y, z - .12); m.userData.r = r; m.renderOrder = 4; B.add(m); return m; });
     const nz = T.meta.noz, h = T.meta.half; this.halo.position.set(0, nz[0][1], nz[0][2] + .3); for (const s of this.vapor) s.position.set(s.userData.sx * h * .42, .62, .6); this.tips = [-1, 1].map(s => v3(T.meta.tip[0] * s, T.meta.tip[1], T.meta.tip[2]));
     this.numMat?.map.dispose(); this.numMat?.dispose(); const nm = this.numMat = new THREE.MeshStandardMaterial({ map: numberTexture(this.num), transparent: true, roughness: .55, polygonOffset: true, polygonOffsetFactor: -2, side: THREE.FrontSide }); for (const [x, y, z, nx, nzz, sz] of T.meta.num) for (const s of [-1, 1]) { const m = new THREE.Mesh(new THREE.PlaneGeometry(sz, sz * .5), nm), n = v3(s * nx, nzz, 0).normalize(); m.position.set(s * x, z, -y).addScaledVector(n, .02); m.up.set(-n.y * Math.sign(n.x), Math.abs(n.x), 0); m.lookAt(m.position.clone().add(n)); m.renderOrder = 2; this.detail.add(m); }
     this.group.add(B);
   }
-  clearBody() { if (!this.body) return; this.body.removeFromParent(); this.hull.dispose(); }
+  clearBody() { if (!this.body) return; this.body.removeFromParent(); this.hull.dispose(); this.burn?.dispose(); }
   setLook(color, num, kind) { this.accent.value.set(COLORS[color][1]); if (num !== undefined && num !== this.num) { this.num = num; this.numMat.map.dispose(); this.numMat.map = numberTexture(num); } if (kind !== undefined && kind !== this.want) this.setKind(kind); }
   update(dt, t, st) { // st: ab, n, brake, yaw, dist
     const g = this.group, k = 1 - Math.exp(-dt * 9); Q.copy(this.prevQ).invert().multiply(g.quaternion); if (Q.w < 0) Q.set(-Q.x, -Q.y, -Q.z, -Q.w); this.prevQ.copy(g.quaternion); const inv = 2 / Math.max(dt, .004), c = (v, m) => Math.max(-m, Math.min(m, v)); this.rate.x += (c(Q.x * inv, 2) - this.rate.x) * k; this.rate.y += (c(-Q.y * inv, 2) - this.rate.y) * k; this.rate.z += (c(-Q.z * inv, 6) - this.rate.z) * k;
     const roll = c(this.rate.z / 3.6, 1), pit = c(this.rate.x / .55, 1), yaw = c((st.yaw ?? 0) + this.rate.y * .35, 1), br = st.brake ? 1 : 0, far = (this.dist = st.dist ?? 0) > 130; this.far.visible = far; this.detail.visible = !far; this.fine.visible = this.dist < 75;
     if (!far) for (const m of this.movers) { const R = m.n.endsWith('R') ? 1 : m.n.endsWith('L') ? -1 : 0, w = m.n.slice(0, 3); const a = w === 'ail' ? -roll * .40 * R + br * .25 : w === 'flp' ? .05 + c(st.n / 15, 1) * .16 + br * .5 : w === 'rud' ? yaw * .35 + br * R * .5 : w === 'can' ? pit * .30 - br * .5 : -pit * .26 - roll * .14 * R; m.a += (a - m.a) * (1 - Math.exp(-dt * 14)); m.p.quaternion.setFromAxisAngle(m.ax, m.a); }
-    this.ab += (st.ab - this.ab) * Math.min(1, dt * 7); const p = this.ab; this.fl.power.value = .08 + p; this.fl.time.value = t % 100; const L = 1 + p * 6.6 + Math.sin(t * 73) * .14 * p; for (const f of this.flames) f.scale.set(f.userData.r * (1 + p * .05), f.userData.r * (1 + p * .05), L * (.6 + f.userData.r)); this.burn.color.setRGB(1.1 + p * 9, .28 + p * 4.6, .08 + p * 2);
-    this.halo.scale.setScalar(2 + p * 2.6); this.halo.material.opacity = .06 + p * .2; const v = Math.max(0, Math.min(1, (Math.abs(st.n) - 8.5) / 5)); for (const s of this.vapor) { s.material.opacity += (v * (.30 + .22 * Math.random()) - s.material.opacity) * Math.min(1, dt * 9); s.visible = s.material.opacity > .01; }
+    this.ab += (st.ab - this.ab) * Math.min(1, dt * 7); const p = this.ab; this.fl.power.value = p; this.fl.time.value = t % 100; for (const f of this.flames) { f.visible = p > .03; const r = f.userData.r; f.scale.set(r * WIDE, r * WIDE, r * (3 + p * 14.5 + Math.sin(t * 61) * .35 * p)); }
+    const nz = this.T.meta.noz, H = this.group.userData.heat ??= { a: v3(0, 0, 0), b: v3(0, 0, 0), k: 0, r: 0 }; H.a.set(0, nz[0][1], nz[0][2] + .3); H.b.set(0, nz[0][1], nz[0][2] + 8 + p * 9); H.k = .55 + p * .9; H.r = Math.abs(nz[0][0]) + nz[0][3] * 1.5; // drżące powietrze za dyszą rysuje post.js
+    this.halo.scale.setScalar(1.6 + p * 2.2); this.halo.material.opacity = .04 + p * .13; const v = Math.max(0, Math.min(1, (Math.abs(st.n) - 8.5) / 5)); for (const s of this.vapor) { s.material.opacity += (v * (.30 + .22 * Math.random()) - s.material.opacity) * Math.min(1, dt * 9); s.visible = s.material.opacity > .01; }
   }
-  dispose() { this.gone = true; this.clearBody(); this.flameMat.dispose(); this.burn.dispose(); this.numMat.map.dispose(); this.numMat.dispose(); this.group.removeFromParent(); }
+  dispose() { this.gone = true; this.clearBody(); this.flameMat.dispose(); this.numMat.map.dispose(); this.numMat.dispose(); this.group.removeFromParent(); }
 }
 const Q = new THREE.Quaternion();
 
