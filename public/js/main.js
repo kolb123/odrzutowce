@@ -9,6 +9,7 @@ import { Course, place } from './obstacles.js';
 import { JetFactory, Trail, COLORS, JETS } from './jet.js';
 import { Fx, Wrecks } from './crash.js';
 import { Blasts } from './blast.js';
+import { Secrets } from './secret.js';
 import { Water } from './water.js';
 import { Ejection } from './eject.js';
 import { ExtraSound } from './audio-extra.js';
@@ -137,7 +138,7 @@ function progress(dt) {
   const s = flight.pro.s; let d = s - T.wrap(G.total); if (d > T.L / 2) d -= T.L; if (d < -T.L / 2) d += T.L; const prev = G.total; G.total += d; const now = net.now();
   // bramki
   const g = course.gates[G.gate], q = T.wrap(s - g.s + T.L / 2) - T.L / 2;
-  if (q >= 0 && q < 400) { const okGate = Math.abs(flight.pro.u - g.u) < g.half + 2 && flight.pos.y < g.top; emit('gate', { i: G.gate, ok: okGate, streak: okGate ? G.streak + 1 : 0 }); if (okGate) { flight.fuel = Math.min(100, flight.fuel + 18); G.streak++; snd.gate(); style('Bramka', 100); note(G.streak > 2 ? `Bramka, seria ${G.streak}` : 'Bramka', .7); } else { G.streak = 0; snd.miss(); note('Bramka ominięta', .7); } G.gate = (G.gate + 1) % course.gates.length; } else if (q >= 400) syncGate();
+  if (flight.cave) syncGate(); else if (q >= 0 && q < 400) { const okGate = Math.abs(flight.pro.u - g.u) < g.half + 2 && flight.pos.y < g.top; emit('gate', { i: G.gate, ok: okGate, streak: okGate ? G.streak + 1 : 0 }); if (okGate) { flight.fuel = Math.min(100, flight.fuel + 18); G.streak++; snd.gate(); style('Bramka', 100); note(G.streak > 2 ? `Bramka, seria ${G.streak}` : 'Bramka', .7); } else { G.streak = 0; snd.miss(); note('Bramka ominięta', .7); } G.gate = (G.gate + 1) % course.gates.length; } else if (q >= 400) syncGate();
   // okrążenia
   const a = Math.floor(prev / T.L), b = Math.floor(G.total / T.L);
   if (b > a && b >= 0) { const inRace = racing() && room.startAt < now, cross = now - (G.total - b * T.L) / flight.speed, base = b === 0 ? null : G.lapAt; if (b > G.lap || !G.lapAt) {
@@ -234,7 +235,7 @@ const smokes = new Map(); function smokeTrails(dt) { const L = [{ id: 'me', on: 
 const cornerSpeed = (s, v, sec) => Math.sqrt(122 * flight.k.turn / Math.max(1e-5, Math.abs(course.bend(s, 20, 60 + v * sec))));
 let camCut = false, lastS = 0;
 /** Jak głęboko w tunelu jest maszyna: 0 na zewnątrz, 1 w środku. */
-function inTunnel() { const q = T.wrap(G.total); let k = 0; for (const it of course.items) if (it.kind === 'tunnel') { const t = it.shapes[0]; if (q > t.a && q < t.b && me.pose.pos.y < t.top) k = Math.max(k, Math.min(1, (q - t.a) / 30, (t.b - q) / 30)); } return k; }
+function inTunnel() { if (flight.cave) return 1; const q = T.wrap(G.total); let k = 0; for (const it of course.items) if (it.kind === 'tunnel') { const t = it.shapes[0]; if (q > t.a && q < t.b && me.pose.pos.y < t.top) k = Math.max(k, Math.min(1, (q - t.a) / 30, (t.b - q) / 30)); } return k; }
 /** Szum przelatującej obok przeszkody lub bramki. */
 function passing(v) { const q = G.total; if (flying && G.mode === 'fly' && !G.dead && q > lastS && q - lastS < 60) { const a = T.wrap(lastS), b = a + (q - lastS); for (const it of course.items) { const m = (it.a + it.b) / 2; if (m > a && m <= b) snd.whoosh(it.kind === 'tunnel' ? 1.6 : 1.1, v); } for (const g of course.gates) if (g.s > a && g.s <= b) snd.whoosh(.55, v); } lastS = q; }
 function wake(p, v) { if (water.wet(p)) return; const h = Math.max(0, world.height(p.x, p.z)), gap = p.y - h; if (gap > 17) return; P1.copy(p).addScaledVector(v, -.045); P1.y = h + .4; parts.dust(P1, v, 1 - gap / 20); }
@@ -252,6 +253,9 @@ function tick(dt, ms = performance.now()) {
     if (r && G.mode === 'fly') crash(); if (G.mode === 'fly') { const p = me.pose; p.pos.copy(flight.pos); p.vel.copy(flight.vel); p.acc.copy(flight.acc); p.q.copy(flight.q); p.up.copy(flight.up); p.n = flight.n; me.ab = flight.ab; }
   }
   for (const o of others.values()) o.update(dt, now); if (room && G.raceSeed) for (const b of bots) { b.update(rt, dt); b.jet.group.visible = true; const p = b.jet.group; p.position.copy(b.pose.pos); p.quaternion.copy(b.pose.q); }
+  if (flight.veil) { flight.veil = false; if (G.mode === 'fly' && !G.dead) { // przelot przez zasłonę wodospadu
+      G.wet = 1; G.shake = Math.max(G.shake ?? 0, .55); sfx.splash(1.1, !flight.cave); for (let i = 0; i < 16; i++) parts.spray(P1.copy(flight.pos).addScaledVector(flight.vel, .02 + i * .006), flight.vel, 1.6);
+      if (flight.cave) { style('Tajny tunel', 600); note('Tajny tunel!', 2); flight.fuel = Math.min(100, flight.fuel + 40); emit('secret', { path: flight.path }); } } }
   if (G.mode === 'fly' && !G.dead) { if (flight.surf) { const e = flight.surf; flight.surf = null; water.splash(flight.pos, flight.vel, e.k, e.out); sfx.splash(e.k, e.out); G.shake = Math.max(G.shake ?? 0, e.k * .7); if (e.out) G.wet = Math.min(1, .55 + e.k * .5); else { style('Nurek', 120); G.wet = Math.max(G.wet ?? 0, .5); } } if (water.pick(flight.pos, dt, now)) { flight.fuel = Math.min(100, flight.fuel + 45); sfx.pod(); style('Kanister', 250); note('Kanister paliwa', 1); } }
   G.wet = Math.max(0, (G.wet ?? 0) - dt * .55); if (flight.skim > .3 && G.mode === 'fly' && !G.dead) G.wet = Math.max(G.wet, .42); if (G.wet > .3 && !flight.inW && G.mode === 'fly' && !G.dead) water.drip(flight.pos, flight.vel, G.wet);
   if (!G.dead) water.move('me', me.pose.pos, me.pose.vel, dt, me.ab, true); for (const o of [...others.values(), ...bots]) if (o.jet.group.visible) { const y = o.pose.pos.y, w0 = o.wy ?? y; water.move(o.id, o.pose.pos, o.pose.vel, dt, o.ab, o.pose.pos.distanceToSquared(cam.position) < 9e5); if ((w0 > 0) !== (y > 0) && Math.abs(w0 - y) < 40 && water.wet(o.pose.pos)) water.splash(o.pose.pos, o.pose.vel, .7, y > 0); o.wy = y; }
@@ -282,10 +286,10 @@ async function boot() {
   await Promise.race([document.fonts.load('900 40px "Saira Condensed"'), new Promise(r => setTimeout(r, 2500))]).catch(() => {});
   setQuality(set.qual === 'auto' ? 2 : +set.qual); await world.build(bar, quality === 0); scene.add(world.group); bar(.92, 'Stawiam przeszkody'); await new Promise(r => setTimeout(r)); course = new Course(world); scene.add(course.group); world.roofs(course.items.filter(i => i.kind === 'tunnel').map(i => ({ ...i.shapes[0] })));
   bar(.95, 'Maluję odrzutowce'); await new Promise(r => setTimeout(r)); jets.low = quality === 0; await jets.load(world, set.jet); scene.environment = world.environment(renderer); scene.environmentIntensity = .75; parts = new Fx(scene, world, quality === 0 ? 1100 : 3000); streaks = new Streaks(scene);
-  flight = new Flight(world, course); wrecks = new Wrecks(scene, world, course, jets, parts, snd); blasts = new Blasts(scene, world, parts, snd, wrecks, quality); parts.big = (p, v, k) => blasts.add(p, v, k, k < .6); cone.make(); water = new Water(scene, world, parts); pilot = new Ejection(scene, world, parts); flight.setJet(JETS[set.jet], jets.types[set.jet].meta); me = { jet: jets.make(set.jet, set.color, 1), num: 1, pose: mkPose(), tr: trails(), ab: 0, line: 0, speed: () => me.pose.vel.length(), pos: () => me.pose.pos }; scene.add(me.jet.group); line = T.L * .12;
+  const secrets = new Secrets(scene, world); flight = new Flight(world, course); flight.secrets = secrets; wrecks = new Wrecks(scene, world, course, jets, parts, snd); blasts = new Blasts(scene, world, parts, snd, wrecks, quality); parts.big = (p, v, k) => blasts.add(p, v, k, k < .6); cone.make(); water = new Water(scene, world, parts); pilot = new Ejection(scene, world, parts); flight.setJet(JETS[set.jet], jets.types[set.jet].meta); me = { jet: jets.make(set.jet, set.color, 1), num: 1, pose: mkPose(), tr: trails(), ab: 0, line: 0, speed: () => me.pose.vel.length(), pos: () => me.pose.pos }; scene.add(me.jet.group); line = T.L * .12;
   bar(.98, 'Rozgrzewam silniki'); await new Promise(r => setTimeout(r)); linePose(line, 190, 0, 4, me.pose); camera(.016, 0); if (renderer.compileAsync) await Promise.race([renderer.compileAsync(scene, cam), new Promise(r => setTimeout(r, 9000))]);
   net = new Net({ room: onRoom, snap: m => { for (const id in m.p) others.get(+id)?.push(m.p[id]); }, bye: m => { const o = others.get(m.id); if (o) { o.dispose(); others.delete(m.id); } }, full: () => note('Serwer jest pełny', 9), link: ok => { if (!ok) { $('online').textContent = 'Brak połączenia z serwerem'; for (const o of others.values()) o.dispose(); others.clear(); } } });
   ready = true; loadExtras(); hello(); $('fly').disabled = false; $('flytext').textContent = 'Leć'; last = performance.now(); requestAnimationFrame(frame);
-  if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) window.gra = { blasts, parts, water, pilot, eject, ST, sfx, wrecks, jets, pickJet, crash,  linePose, mkPose, V3, G, T, world, course, flight, me, others, net, set, renderer, cam, tick, composer, view, keys: key, get bots() { return bots; }, get room() { return room; }, setQuality, scene }; // podgląd do testów
+  if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) window.gra = { secrets, blasts, parts, water, pilot, eject, ST, sfx, wrecks, jets, pickJet, crash,  linePose, mkPose, V3, G, T, world, course, flight, me, others, net, set, renderer, cam, tick, composer, view, keys: key, get bots() { return bots; }, get room() { return room; }, setQuality, scene }; // podgląd do testów
 }
 boot().catch(e => { console.error(e); $('flytext').textContent = 'Nie udało się wczytać gry'; $('online').textContent = String(e?.message ?? e); });

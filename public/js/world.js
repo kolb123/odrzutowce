@@ -14,7 +14,7 @@ export class World {
 
   height(x, z) {
     const a = clamp((x + HALF) / CELL, 0, N - 1.001), b = clamp((z + HALF) / CELL, 0, N - 1.001), i = a | 0, j = b | 0, f = a - i, g = b - j, H = this.H, k = j * N + i;
-    return (H[k] * (1 - f) + H[k + 1] * f) * (1 - g) + (H[k + N] * (1 - f) + H[k + N + 1] * f) * g;
+    const h = (H[k] * (1 - f) + H[k + 1] * f) * (1 - g) + (H[k + N] * (1 - f) + H[k + N + 1] * f) * g; return this.hole ? this.hole(x, z, h) : h; // hole: gracz jest w tajnym tunelu
   }
   normal(x, z, o) { const e = 3; return o.set(this.height(x - e, z) - this.height(x + e, z), 2 * e, this.height(x, z - e) - this.height(x, z + e)).normalize(); }
 

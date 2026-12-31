@@ -13,14 +13,14 @@ export class Fx {
       vertexShader: `attribute vec4 ip, ic, iv, is; varying vec2 q; varying vec4 vC, vS; varying vec3 vW, vL; varying float vR;
       void main(){ q = position.xy; vC = ic; vS = is; vR = ip.w; vec4 c = viewMatrix * vec4(ip.xyz, 1.); vec2 o; if (iv.w > 0.) { vec3 e = mat3(viewMatrix) * iv.xyz; float l = length(e.xy); vec2 d = l > .01 ? e.xy / l : vec2(1., 0.); o = d * q.x * (ip.w + l * iv.w) + vec2(-d.y, d.x) * q.y * ip.w; } else { float s = sin(is.x), k = cos(is.x); o = mat2(k, s, -s, k) * q * ip.w; }
         c.xy += o; vW = ip.xyz + transpose(mat3(viewMatrix)) * vec3(o, 0.); vL = mat3(viewMatrix) * vec3(${SUN.x.toFixed(4)}, ${SUN.y.toFixed(4)}, ${SUN.z.toFixed(4)}); gl_Position = projectionMatrix * c; }`,
-      fragmentShader: `precision highp sampler3D; uniform sampler3D tVol; uniform sampler2D tNoise, tMap; varying vec2 q; varying vec4 vC, vS; varying vec3 vW, vL; varying float vR; // vS: obrót, ziarno, wiek 0..1, rodzaj (0 dym, 1 ogień, 2 iskra)
+      fragmentShader: `precision highp sampler3D; uniform sampler3D tVol; uniform float cave; uniform sampler2D tNoise, tMap; varying vec2 q; varying vec4 vC, vS; varying vec3 vW, vL; varying float vR; // vS: obrót, ziarno, wiek 0..1, rodzaj (0 dym, 1 ogień, 2 iskra)
       void main(){ float r = dot(q, q); if (r > 1.) discard;
         if (vS.w > 2.5) { // woda: drobne, postrzępione płachty i mgiełka
           vec2 u = q * vec2(.42, .30) + vS.y * vec2(5.1, 9.7); float n = texture2D(tNoise, u).a * .55 + texture2D(tNoise, u * 2.3 + vS.z * .12).g * .45, den = (1. - r) * (.05 + 1.75 * n); vec4 m = texture2D(tMap, (vW.xz + 4096.) / 8192.);
           float a = (smoothstep(.40 + vS.z * .30, .74 + vS.z * .30, den) * .95 + smoothstep(.05, .9, den) * .16) * vC.a, lit = smoothstep(m.r - 5., m.r + 6., vW.y); a *= .66; gl_FragColor = vec4(vC.rgb * (.24 + .60 * lit * (.55 + .7 * n)) * a, a * .94); return; }
         if (vS.w > 1.5) { float a = exp(-r * 4.5) * vC.a; gl_FragColor = vec4(vC.rgb * a, 0.); return; }
         vec3 u = vec3(q * .23 + vS.y * vec2(7.3, 3.7), vS.y * 5.1 + vS.z * .16); float n = texture(tVol, u).r * .72 + texture(tVol, u * 2.6).g * .36; float den = (1. - r) * (.10 + 1.55 * n); vec4 m = texture2D(tMap, (vW.xz + ${HALF}.) / ${SIZE}.);
-        float a = smoothstep(.16 + vS.z * .30, .46 + vS.z * .34, den) * vC.a * smoothstep(0., vR * .38 + .2, vW.y - m.b);
+        float a = smoothstep(.16 + vS.z * .30, .46 + vS.z * .34, den) * vC.a * smoothstep(0., vR * .38 + .2, vW.y - m.b * (1. - cave));
         if (vS.w > .5) { float h = clamp(den * 1.25 - vS.z * .85, 0., 1.); vec3 c = mix(vec3(.42, .045, .006), vec3(1.25, .46, .09), smoothstep(.2, .65, h)); c = mix(c, vec3(2.3, 1.45, .55), smoothstep(.68, .98, h)); gl_FragColor = vec4(c * vC.rgb * a * smoothstep(.02, .3, h + .12), a * .55); return; }
         vec3 nn = normalize(vec3(q + (n - .5) * 1.1, sqrt(max(0., 1. - r)) * .8 + .15)); float lit = smoothstep(m.r - 5., m.r + 6., vW.y), ns = texture(tVol, u + vec3(vL.xy * .055, 0.)).r, li = .30 + lit * 1.55 * smoothstep(-.45, .9, dot(nn, vL)) * clamp(.62 + (n - ns) * 2.6, .18, 1.25); gl_FragColor = vec4(vC.rgb * li * a, a); }` });
     this.m = new THREE.Mesh(g, this.mat); this.m.frustumCulled = false; this.m.renderOrder = 7; scene.add(this.m); this.light = new THREE.PointLight(0xff9a4a, 0, 260, 1.6); scene.add(this.light); this.flash = 0;
