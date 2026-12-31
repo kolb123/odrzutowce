@@ -130,10 +130,16 @@ export function heightRows(j0, j1, { near, dist }) {
 // ---- wstęga kanionu: gęsta siatka wzdłuż toru z półkami i szczelinami ----
 export const RIB = { U: 200, M: 120, rows: 48, chunks: 128 }; RIB.W = RIB.M * 2 + 1; RIB.ds = track.L / (RIB.rows * RIB.chunks);
 /** Przesunięcie skały wzdłuż normalnej: bryły, warstwy o różnej twardości, pionowe spękania. */
+/** Bloki piaskowca: warstwy pocięte pionowymi spękaniami, każdy blok trochę wysunięty albo cofnięty. */
+const hash3 = (a, b, c) => { let h = Math.imul(a, 374761393) ^ Math.imul(b, 668265263) ^ Math.imul(c, 1274126177); h = Math.imul(h ^ (h >>> 13), 1103515245); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+function blocks(x, y, z) {
+  const wy = y + noise(x / 90 + 3, z / 90) * 9; let out = 0;
+  for (const [h, w, a] of [[17, 21, 1], [7.5, 10, .62]]) { const l = Math.floor(wy / h), o = hash3(l, 7, h | 0) * w, X = x + noise(z / 31, y / 26 + l) * 5 + o, Z = z + noise(x / 31 + 9, y / 26 + l) * 5 + o * 1.7; out += (hash3(Math.floor(X / w), Math.floor(Z / w), l) - .5) * 2 * a; } return out;
+}
 export function rockDetail(x, y, z, steep) {
   const wy = y + noise(x / 130, z / 130) * 7, L = noise(wy * .19, 7.3) * .9 + noise(wy * .47, 3.1) * .55, led = Math.tanh(L * 3.4);
   const cr = Math.abs(noise((x + z * .6) / 11 + noise(y / 30, x / 40) * .5, (z - x * .6) / 11 + y / 95)), crack = 1 - smooth(.01, .11, cr);
-  return steep * (noise3(x / 17, y / 12, z / 17) * 2.3 + noise3(x / 5.5, y / 3.6, z / 5.5) * .95 + led * 1.25 - crack * 2.1) + (1 - steep) * noise3(x / 7, y / 7, z / 7) * .4;
+  return steep * (noise3(x / 17, y / 12, z / 17) * 1.9 + noise3(x / 5.5, y / 3.6, z / 5.5) * .85 + led * 1.35 - crack * 2.2 + blocks(x, y, z) * 1.05) + (1 - steep) * noise3(x / 7, y / 7, z / 7) * .4;
 }
 export function ribbon(c) {
   const { U, M, rows, W, ds } = RIB, R = rows + 3, st = 2, K = U / st, PAD = 9, Q = R + PAD * 2, P = new Float32Array(R * W * 3), o = {};
