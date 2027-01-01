@@ -106,7 +106,7 @@ export class Flight {
     // muśnięcie skrzydłem albo ślizg są bezpieczne, ale maszyna całkiem pod wodą (albo uderzająca w nią stromo) się rozpada
     this.deep = river && this.pos.y < -2.2 ? this.deep + dt : 0; if (!ghost && (this.deep > .1 || (river && this.pos.y < -.6 && this.vel.y < -46))) { this.hitKind = 'water'; this.hitPt = 0; this.hitN = new V3(0, 1, 0); return 'crash'; }
     // za wysoko albo poza kanionem
-    const out = ARENA ? this.pos.y > 2400 || Math.max(Math.abs(this.pos.x), Math.abs(this.pos.z)) > 4700 : !this.cave && (this.pos.y > T.rim(this.pro.s) + 55 || Math.abs(this.pro.u) > T.width(this.pro.s) + 230); this.over = out ? this.over + dt : Math.max(0, this.over - dt * 2); if (this.over > (ARENA ? 20 : 14)) return 'crash'; // zwykle wcześniej trafia rakieta (sam.js)
+    const out = ARENA ? this.pos.y > 3900 || Math.max(Math.abs(this.pos.x), Math.abs(this.pos.z)) > 4700 : !this.cave && (this.pos.y > T.rim(this.pro.s) + 55 || Math.abs(this.pro.u) > T.width(this.pro.s) + 230); this.over = out ? this.over + dt : Math.max(0, this.over - dt * 2); if (this.over > (ARENA ? 20 : 14)) return 'crash'; // zwykle wcześniej trafia rakieta (sam.js)
     return null;
   }
   collide(ghost) {
