@@ -27,6 +27,13 @@ Potrzebny jest Python 3.10+ i internet (silnik Three.js oraz czcionki wczytują 
 - `C` zmienia widok: zza maszyny, z kabiny, z daleka. W kabinie prawy przycisk myszy (przy sterowaniu klawiaturą) pozwala się rozglądać, a `V` patrzy do tyłu. Wyświetlacz na szybie pokazuje prędkość, wysokość, następną bramkę i rywali.
 - Popisy dają punkty stylu. Im więcej różnych w jednej serii, tym wyższy mnożnik i więcej paliwa. Przykłady: beczka (pełny obrót klawiszem `A` albo `D`) 150, podwójna 250, potrójna 500, bramka na żyletkę 250, slalom 300, wyprzedzenie 300, lot nad pociągiem 400, puszczanie kaczek po rzece 700, unik przed rakietą 800, czyste okrążenie 1000, rekord trasy 2000, komplet bramek 2500. Całą listę ma `tricks.js`.
 
+## Własne klawisze i chmury
+
+- **Key bindings** w menu: kliknij klawisz i naciśnij nowy. Działają też przyciski myszy. Każda czynność ma dwa miejsca, `Delete` czyści, a zajęty klawisz zamienia się miejscami. Klawisze opisane w tej instrukcji to ustawienia domyślne.
+- Ustawienia zapisują się w przeglądarce, osobno dla każdej. `Ctrl`, `Esc`, `F5`, `F11` i `F12` są zajęte.
+- **Clouds** w menu: `Automatic` (lekkie, ok. 1 ms na klatkę), `Light`, `Full` (ładniejsze, 2–5 ms) albo `Off`. Przy niskiej grafice automat wyłącza chmury.
+- Pliki: `keys.js` zamienia naciśnięty klawisz na kod czynności, a `clouds.js` liczy chmury.
+
 ## Sterowanie „War Thunder”
 
 W menu **Controls** wybierz **War Thunder**. Myszą pokazujesz kierunek (żółte kółko), a samolot sam się przechyla i tam leci. Działa na obu mapach.

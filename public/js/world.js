@@ -1,5 +1,6 @@
 // Świat w Three.js: skały ze zdjęciowych tekstur, niebo, woda, roślinność, światło kanionu.
 import * as THREE from 'three';
+import { SHADE, shadeGLSL } from './clouds.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { SIZE, HALF, MAP, CELL, N, CW, MN, RIB, rng, noise, track, smooth, clamp, pause, nearest } from './terrain.js';
 import { makeRiver } from './river.js';
@@ -11,7 +12,7 @@ const A = 'assets/', V = '?v=' + (document.querySelector('meta[name=assets]')?.c
 export const asset = n => A + n + V;
 
 export class World {
-  constructor() { this.heavy = []; this.lite = false; this.group = new THREE.Group(); const u = () => ({ value: null }); this.uni = { time: { value: 0 }, tMap: u(), tNoise: u(), tGrad: u(), tAlb: u(), tNor: u(), tSky: u() }; }
+  constructor() { this.heavy = []; this.lite = false; this.group = new THREE.Group(); const u = () => ({ value: null }); this.uni = { time: { value: 0 }, tMap: u(), tNoise: u(), tGrad: u(), tAlb: u(), tNor: u(), tSky: u(), ...SHADE }; }
 
   height(x, z) {
     const a = clamp((x + HALF) / CELL, 0, N - 1.001), b = clamp((z + HALF) / CELL, 0, N - 1.001), i = a | 0, j = b | 0, f = a - i, g = b - j, H = this.H, k = j * N + i;
@@ -92,10 +93,10 @@ export class World {
   patch(mat, extra) {
     mat.onBeforeCompile = sh => {
       Object.assign(sh.uniforms, this.uni);
-      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D tMap; uniform sampler2D tNoise; uniform float time;')
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D tMap; uniform sampler2D tNoise; uniform float time; ' + shadeGLSL)
         .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
         { vec3 wq = cameraPosition + vRel; vec4 mT = texture2D(tMap, (wq.xz + ${HALF}.) / ${SIZE}.);
-          float lit = smoothstep(mT.r - 4., mT.r + 5., wq.y + 2.), occ = clamp((mT.g - wq.y) / 130., 0., 1.), ao = 1. - .66 * occ;
+          float lit = smoothstep(mT.r - 4., mT.r + 5., wq.y + 2.), occ = clamp((mT.g - wq.y) / 130., 0., 1.), ao = 1. - .66 * occ; lit *= cloudShade(wq, vec2(${(SUN.x / SUN.y).toFixed(4)}, ${(SUN.z / SUN.y).toFixed(4)}));
           reflectedLight.directDiffuse *= lit; reflectedLight.directSpecular *= lit;
           reflectedLight.indirectDiffuse = reflectedLight.indirectDiffuse * ao + diffuseColor.rgb * vec3(.36, .225, .15) * occ * .85;
           reflectedLight.indirectSpecular *= mix(vec3(1.), vec3(.55, .40, .30), occ);

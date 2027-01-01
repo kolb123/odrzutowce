@@ -24,12 +24,12 @@ export class SceneBlurPass extends Pass {
         s /= w; if (uw > .01) s = mix(s, s * vec3(.72, 1.04, 1.02) + vec3(0., .006, .006), uw); float r = dot(vS - .5, vS - .5); s *= 1. - .38 * vig * smoothstep(.14, .62, r); s = mix(s, vec3(dot(s, vec3(.3, .6, .1))) * vec3(.55, .5, .5), red * smoothstep(.02, .4, r)); gl_FragColor = vec4(s, 1.); }` });
     this.quad = new FullScreenQuad(this.mat);
   }
-  make(w, h) { this.rt?.depthTexture.dispose(); this.rt?.dispose(); this.rt = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples: this.samples, depthTexture: new THREE.DepthTexture(w, h, THREE.UnsignedIntType) }); }
+  make(w, h) { this.fresh = true; this.rt?.depthTexture.dispose(); this.rt?.dispose(); this.rt = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples: this.samples, depthTexture: new THREE.DepthTexture(w, h, THREE.UnsignedIntType) }); }
   setSize(w, h) { this.make(Math.max(1, Math.round(w)), Math.max(1, Math.round(h))); }
   reset() { this.first = true; }
   /** jets: obiekty 3D poruszające się razem z kamerą lub obok niej. */
   render(renderer, write) {
-    const c = this.cam, u = this.mat.uniforms, now = P.copy(c.position); renderer.setRenderTarget(this.rt); renderer.clear(); renderer.render(this.scene, c);
+    const c = this.cam, u = this.mat.uniforms, now = P.copy(c.position); this.clouds?.render(renderer, this.rt.width, this.rt.height, this.fresh || this.first ? null : this.rt.depthTexture, this.time ?? 0, this.hide); this.fresh = false; renderer.setRenderTarget(this.rt); renderer.clear(); renderer.render(this.scene, c);
     VP.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse); T.makeTranslation(now.x, now.y, now.z); const REL = M.multiplyMatrices(VP, T); u.iVP.value.copy(REL).invert(); if (this.first) { this.prevVP.copy(VP); this.prevJet.clear(); this.first = false; } u.pVP.value.multiplyMatrices(this.prevVP, T);
     const L = this.jets.slice(0, NJ); u.nj.value = L.length; L.forEach((g, i) => { const m = g.matrixWorld, q = this.prevJet.get(g) ?? m; u.jInv.value[i].copy(m).invert().multiply(T); u.jPrev.value[i].multiplyMatrices(this.prevVP, q); });
     for (let i = 0; i < 3; i++) { const g = L[i], H = g?.userData.heat, z = u.hz.value[i], s = u.hs.value[i]; s.set(0, 0); if (!H) continue; const a = HA.copy(H.a).applyMatrix4(g.matrixWorld), d = a.distanceTo(c.position), b = HB.copy(H.b).applyMatrix4(g.matrixWorld); HC.copy(a).applyMatrix4(c.matrixWorldInverse); HD.copy(b).applyMatrix4(c.matrixWorldInverse); if (HC.z > -.6 || HD.z > -.6 || d > 260) continue; a.project(c); b.project(c); z.set(a.x * .5 + .5, a.y * .5 + .5, b.x * .5 + .5, b.y * .5 + .5); HD.sub(HC); const along = Math.abs(HD.z) / HD.length(); s.set(H.r / d * c.projectionMatrix.elements[5] * .5, H.k * Math.min(1, (260 - d) / 120) * (1 - THREE.MathUtils.smoothstep(along, .45, .8))); } // patrząc wzdłuż strumienia (kamera za samolotem) widzimy przez niego trasę: bez falowania
