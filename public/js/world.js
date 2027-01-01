@@ -235,8 +235,8 @@ export class World {
   makeWater() { this.water = makeRiver(this, SKY); this.group.add(this.water); }
 
   // Rośliny: skany 3D sfotografowane z 8 stron, wybór i mieszanie widoków w shaderze
-  makePlants() {
-    const info = this.vegInfo, vert = `attribute vec4 iPos; attribute vec4 iDat; varying vec2 vA, vB; varying float vMix, vTint; varying vec3 vR, vU, vF;`;
+  plantMaterial() {
+    const vert = `attribute vec4 iPos; attribute vec4 iDat; varying vec2 vA, vB; varying float vMix, vTint; varying vec3 vR, vU, vF;`;
     const place = `vec3 toC = cameraPosition - iPos.xyz; float el = clamp(toC.y / max(length(toC), 1.), 0., .9); vec3 Fh = normalize(vec3(toC.x, 0., toC.z)); vR = vec3(Fh.z, 0., -Fh.x); vU = normalize(vec3(0., 1., 0.) - Fh * el * .75); vF = normalize(Fh + vec3(0., el, 0.));
       float an = (atan(toC.x, toC.z) + iDat.y) / 6.2831853 * 8., fr = fract(an), f0 = floor(an); vMix = fr; vTint = iDat.w; vec2 q = vec2(position.x + .5, position.y); vA = vec2((mod(f0, 8.) + q.x) / 8., (iDat.x + q.y) / 8.); vB = vec2((mod(f0 + 1., 8.) + q.x) / 8., vA.y);
       vec3 transformed = iPos.xyz + vR * position.x * iPos.w + vU * (position.y - iDat.z) * iPos.w;`;
@@ -248,6 +248,10 @@ export class World {
         .replace('#include <normal_fragment_maps>', 'vec2 nq = nT.rg * 2. - 1.; vec3 Nw = vR * nq.x + vU * nq.y + vF * sqrt(max(0., 1. - dot(nq, nq))); Nw = normalize(Nw + vec3(0., .35, 0.)); normal = normalize((viewMatrix * vec4(Nw, 0.)).xyz);')
         .replace('/*MORE*/', 'reflectedLight.directDiffuse += diffuseColor.rgb * vec3(1., .95, .7) * .34 * lit;'); });
     const dep = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide }); dep.onBeforeCompile = sh => { Object.assign(sh.uniforms, un); sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n' + vert).replace('#include <begin_vertex>', place); sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + frag).replace('#include <map_fragment>', `${pick} if (al < .42) discard;`); };
+    return { mat, dep };
+  }
+  makePlants() {
+    const info = this.vegInfo, { mat, dep } = this.plantMaterial();
     const r = rng(11), T = track, o = {}, nv = new THREE.Vector3(), SEG = 144, quad = new THREE.PlaneGeometry(1, 1).translate(0, .5, 0); this.plants = [];
     const flush = (L, x, z, far, cast) => { const g = new THREE.InstancedBufferGeometry(); g.index = quad.index; g.setAttribute('position', quad.attributes.position); g.setAttribute('normal', quad.attributes.normal); g.setAttribute('uv', quad.attributes.uv); const P = new Float32Array(L.length * 4), D = new Float32Array(L.length * 4), c = new THREE.Vector3(); L.forEach((q, i) => { P.set(q.p, i * 4); D.set(q.d, i * 4); c.x += q.p[0]; c.y += q.p[1]; c.z += q.p[2]; }); c.divideScalar(L.length || 1); let R = 0; for (const q of L) R = Math.max(R, Math.hypot(q.p[0] - c.x, q.p[1] - c.y, q.p[2] - c.z) + q.p[3]);
       g.setAttribute('iPos', new THREE.InstancedBufferAttribute(P, 4)); g.setAttribute('iDat', new THREE.InstancedBufferAttribute(D, 4)); g.instanceCount = L.length; g.boundingSphere = new THREE.Sphere(c, R); const m = new THREE.Mesh(g, mat); m.customDepthMaterial = dep; m.castShadow = cast; m.receiveShadow = false; m.userData = { x, z, d: far }; this.plants.push(m); this.group.add(m); };
@@ -296,7 +300,7 @@ export function mergeSimple(list) {
 // ---- wspólny GLSL: niebo ze zdjęcia i perspektywa powietrzna ----------------
 const f3 = v => `vec3(${v.x.toFixed(5)}, ${v.y.toFixed(5)}, ${v.z.toFixed(5)})`, SKY_GAIN = 1.75;
 export const FOG = [.4316 * SKY_GAIN * .98, .4638 * SKY_GAIN * .98, .5613 * SKY_GAIN * .98];
-const SKY = `
+export const SKY = `
 #ifndef SKYDEF
 #define SKYDEF
 const vec3 SUN = ${f3(SUN)};
@@ -304,7 +308,7 @@ vec3 sky(vec3 d){ float v = .5 + asin(clamp(d.y, -1., 1.)) / 3.14159265, u = ${S
   vec3 c = textureLod(tSky, vec2(u, max((v - ${SKY_V0}) / ${(1 - SKY_V0).toFixed(6)}, .004)), 0.).rgb; return pow(c, vec3(2.2222)) * ${(2 * SKY_GAIN).toFixed(3)}; }
 #endif
 `;
-function installChunks() {
+export function installChunks() {
   const C = THREE.ShaderChunk;
   C.fog_pars_vertex = '#ifdef USE_FOG\nvarying float vFogDepth; varying vec3 vRel;\n#endif';
   C.fog_vertex = '#ifdef USE_FOG\nvFogDepth = -mvPosition.z; vRel = transpose(mat3(viewMatrix)) * mvPosition.xyz;\n#endif';

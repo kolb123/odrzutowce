@@ -162,7 +162,42 @@ class Socket:
         self.send_raw(1, json.dumps(obj, separators=(",", ":")).encode())
 
 
-class Player:
+# ---- mapa z polami: walka w powietrzu -------------------------------------------------
+GUN_DAMAGE, GUN_RANGE = 4, 1900.0
+MISSILES, RELOAD = 2, 120.0       # dwie rakiety, każda wraca po 2 minutach
+SAFE, BOT_DOWN = 4.0, 5.0         # s ochrony po starcie; s do powrotu zestrzelonego bota
+BOT_NAMES = ["Bot Spark", "Bot Eaglet", "Bot Eagle", "Bot Kite", "Bot Hawk", "Bot Kestrel", "Bot Falcon"]
+
+
+def add(a, b, k=1.0): return (a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k)
+def dot(a, b): return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+def cross(a, b): return (a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0])
+def unit(a):
+    l = math.sqrt(dot(a, a)) or 1.0
+    return (a[0] / l, a[1] / l, a[2] / l)
+
+
+def attitude(fwd, up):
+    """Kwaternion maszyny: dziób w -z, pion kabiny w +y."""
+    r = unit(cross(fwd, up)); u = cross(r, fwd); b = (-fwd[0], -fwd[1], -fwd[2])
+    m = (r[0], u[0], b[0], r[1], u[1], b[1], r[2], u[2], b[2]); t = m[0] + m[4] + m[8]
+    if t > 0: s = math.sqrt(t + 1) * 2; return ((m[7] - m[5]) / s, (m[2] - m[6]) / s, (m[3] - m[1]) / s, s / 4)
+    if m[0] > m[4] and m[0] > m[8]: s = math.sqrt(1 + m[0] - m[4] - m[8]) * 2; return (s / 4, (m[1] + m[3]) / s, (m[2] + m[6]) / s, (m[7] - m[5]) / s)
+    if m[4] > m[8]: s = math.sqrt(1 + m[4] - m[0] - m[8]) * 2; return ((m[1] + m[3]) / s, s / 4, (m[5] + m[7]) / s, (m[2] - m[6]) / s)
+    s = math.sqrt(1 + m[8] - m[0] - m[4]) * 2; return ((m[2] + m[6]) / s, (m[5] + m[7]) / s, s / 4, (m[3] - m[1]) / s)
+
+
+class Fighter:
+    """Stan walki wspólny dla gracza i bota."""
+    def arm(self):
+        self.hp, self.kills, self.deaths, self.alive, self.safe, self.hurt_by, self.hurt_at, self.healed = 100.0, 0, 0, False, 0.0, None, -99.0, 0.0
+        self.slots, self.gun = [0.0] * MISSILES, Bucket(12, .046)
+
+    def pos(self): return self.state[:3] if self.state else None
+    def vel(self): return self.state[3:6] if self.state else (0, 0, 0)
+
+
+class Player(Fighter):
     def __init__(self, pid, sock):
         self.id, self.sock = pid, sock
         self.name, self.color, self.num, self.jet = "Pilot", 0, 1, 0
@@ -172,6 +207,7 @@ class Player:
         self.road, self.spare, self.moved = 0.0, 0.0, now()
         self.lap_road, self.lap_at, self.race_road = 0.0, now(), 0.0
         self.talk, self.react, self.ask = Bucket(5, 1.6), Bucket(4, .9), Bucket(4, 2)
+        self.arm()
 
     def move(self, d):
         """Dolicza przelecianą drogę, ale nie szybciej niż 460 m/s: przeskoki się nie liczą."""
@@ -294,10 +330,160 @@ class Game:
             if snap and len(self.players) > 1: self.cast({"t": "snap", "p": snap})
 
 
-game = Game()
+class Bot(Fighter):
+    """Prosty pilot: goni, celuje z wyprzedzeniem, ucieka, gdy ktoś siedzi mu na ogonie. Leci nad domami, więc nie musi znać terenu."""
+    def __init__(self, i):
+        self.id, self.name, self.color, self.num, self.jet = 1000 + i, BOT_NAMES[i % 7], (i * 3 + 2) % 8, 90 + i, i % 4
+        self.skill, self.bot, self.racing, self.time, self.best = .75 + .25 * ((i * 5) % 7) / 6, True, False, None, None
+        self.state = None; self.arm(); self.spawn(now())
+
+    def spawn(self, t):
+        a = random.uniform(0, math.tau); self.p = (math.cos(a) * 3300, random.uniform(260, 620), math.sin(a) * 3300); self.d = unit((-math.cos(a), 0, -math.sin(a)))
+        self.u, self.w, self.v, self.acc = (0, 1, 0), (0, 0, 0), 230.0, (0, 0, 0)
+        self.hp, self.alive, self.safe, self.back, self.target, self.think, self.evade, self.fire = 100.0, True, t + SAFE, 0.0, None, 0.0, 0.0, False
+        self.burst, self.next_msl = 0.0, t + random.uniform(20, 50); self.pack(t)
+
+    def pack(self, t):
+        q = attitude(self.d, self.u); v = [c * self.v for c in self.d]
+        self.state = [round(x, 2) for x in self.p] + [round(x, 2) for x in v] + [round(x, 1) for x in self.acc] + [round(x, 4) for x in q] + [0, (1 if self.v > 262 else 0) | (0 if self.alive else 2) | (16 if self.fire else 0), round(t, 3)]
+
+    def choose(self, arena, t):
+        best, score = None, 1e9
+        for e in arena.fighters():
+            if e is self or not e.alive or not e.state or t < e.safe: continue
+            d = math.dist(self.p, e.pos()); crowd = sum(1 for b in arena.foes if b is not self and b.target is e)
+            s = d * (.75 if not getattr(e, "bot", False) else 1.0) * (1 + .55 * crowd) * random.uniform(.8, 1.2)
+            if s < score: best, score = e, s
+        self.target, self.think = best, t + random.uniform(4, 9)
+
+    def step(self, arena, t, dt):
+        if not self.alive:
+            if t >= self.back: self.spawn(t)
+            return
+        e = self.target
+        if t > self.think or not e or not e.alive or not e.state: self.choose(arena, t); e = self.target
+        want, self.fire, fast = self.d, False, False
+        if e:
+            ep, ev = e.pos(), e.vel(); to = add(ep, self.p, -1); dist = math.sqrt(dot(to, to)) or 1; lead = add(add(to, ev, dist / 1250), self.d, -self.v * dist / 1250); want = unit(lead); fast = dist > 1300
+            if dist < 170: want = unit(add(self.d, self.u, .9))                         # za blisko: odskok
+            ang = math.acos(max(-1.0, min(1.0, dot(self.d, want))))
+            if ang < .11 and 120 < dist < 1000 and t > e.safe and t > self.evade:
+                self.burst += dt
+                if self.burst % 2.6 < 1.5:                                                # serie z przerwami
+                    self.fire = True; aim = (1 - ang / .11) * (1 - dist / 1250) * self.skill
+                    if random.random() < 20 * dt * aim * .5: arena.wound(e, GUN_DAMAGE, self, "gun", t)
+            if t > self.next_msl and ang < .35 and 600 < dist < 2600 and t > e.safe and not any(m["to"] is e for m in arena.flying.values()):
+                self.next_msl = t + random.uniform(45, 95); arena.launch(self, e, list(add(self.p, self.d, 9)), [c * self.v for c in self.d], t)
+        # ktoś na ogonie: ostry unik w losową stronę
+        if t > self.evade:
+            for o in arena.fighters():
+                if o is self or not o.alive or not o.state: continue
+                r = add(self.p, o.pos(), -1); l = math.sqrt(dot(r, r)) or 1
+                if l < 900 and dot(unit(o.vel()), r) / l > .985 and random.random() < dt * .55 * self.skill: self.evade = t + random.uniform(1.6, 3.0); self.jink = unit((random.uniform(-1, 1), random.uniform(-.35, .5), random.uniform(-1, 1))); break
+        if t < self.evade: want = unit(add(self.jink, self.d, .25)); fast = True
+        # granice mapy i wysokości
+        edge = max(abs(self.p[0]), abs(self.p[2]))
+        if edge > 4000: want = unit(add(want, unit((-self.p[0], 0, -self.p[2])), (edge - 4000) / 160))
+        arc = 1 - math.sqrt(max(0.0, 1 - self.d[1] ** 2)); save = False; flat = math.hypot(self.d[0], self.d[2]) or 1e-3   # arc: ile wysokości zajmie wyprowadzenie
+        if self.p[1] < 135 + (620 * arc if self.d[1] < 0 else 0): want = unit((self.d[0] / flat, .45, self.d[2] / flat)); save = True   # prosto do góry, bez skręcania
+        elif self.p[1] > 1500 - (620 * arc if self.d[1] > 0 else 0): want = unit((self.d[0] / flat, -.3, self.d[2] / flat))
+        # obrót toru lotu z bezwładnością
+        c = max(-1.0, min(1.0, dot(self.d, want))); ang = math.acos(c); ax = cross(self.d, want); l = math.sqrt(dot(ax, ax)); rate = min(ang * 2.3, .68 if save else (.37 + .13 * self.skill) * (1.08 if t < self.evade else 1)); goal = tuple(x / l * rate for x in ax) if l > 1e-5 else (0, 0, 0)
+        k = 1 - math.exp(-dt * 5.5); self.w = add(self.w, add(goal, self.w, -1), k); d0 = self.d; self.d = unit(add(self.d, cross(self.w, self.d), dt)); self.v += ((278 if fast else 232) - self.v) * (1 - math.exp(-dt * .6))
+        self.acc = tuple((a - b) / dt * self.v for a, b in zip(self.d, d0)); lift = add(self.acc, (0, 9.81, 0)); lift = add(lift, self.d, -dot(lift, self.d)); self.u = unit(add(self.u, add(unit(lift), self.u, -1), 1 - math.exp(-dt * 3.4))); self.u = unit(add(self.u, self.d, -dot(self.u, self.d)))
+        self.p = add(self.p, self.d, self.v * dt); self.pack(t)
 
 
-async def play(reader, writer, key):
+class Arena(Game):
+    """Walka bez rund: wchodzisz, strzelasz, wracasz. Trafienia graczy liczy strzelec, rakiety ten, w kogo lecą; serwer pilnuje limitów."""
+    def __init__(self):
+        super().__init__(); self.bots, self.foes, self.flying, self.shots = 4, [], {}, 1
+
+    def fighters(self): return [*self.players.values(), *self.foes]
+    def who(self, i): return self.players.get(i) or next((b for b in self.foes if b.id == i), None)
+
+    def room(self):
+        r = super().room(); r["map"] = "fields"
+        r["players"] = [{"id": p.id, "name": p.name, "color": p.color, "num": p.num, "jet": p.jet, "racing": False, "time": None, "best": None, "bot": hasattr(p, "bot"), "hp": round(p.hp), "k": p.kills, "d": p.deaths} for p in self.fighters()]
+        return r
+
+    def begin(self): pass
+    def check_done(self): pass
+
+    def wound(self, p, dmg, by, how, t):
+        if not p.alive or t < p.safe: return
+        p.hp, p.hurt_by, p.hurt_at = p.hp - dmg, by, t
+        if p.hp > 0: self.cast({"t": "hp", "id": p.id, "hp": round(p.hp), "by": by.id}); return
+        self.fell(p, by, how, t)
+
+    def fell(self, p, by, how, t):
+        p.hp, p.alive = 0.0, False; p.deaths += 1; p.back = t + BOT_DOWN
+        if by and by is not p: by.kills += 1
+        if hasattr(p, "bot"): p.fire = False; p.pack(t)
+        self.cast({"t": "kill", "id": p.id, "by": by.id if by else 0, "k": how}); self.stale = True
+
+    def launch(self, by, to, pos, vel, t):
+        m = {"id": self.shots, "by": by, "to": to, "at": t}; self.shots += 1
+        m["eta"] = t + 1 + math.dist(pos, to.pos()) / 520; self.flying[m["id"]] = m
+        self.cast({"t": "msl", "id": m["id"], "by": by.id, "to": to.id, "p": [round(x, 1) for x in pos], "v": [round(x, 1) for x in vel]})
+
+    def land(self, m, hit, t):
+        self.flying.pop(m["id"], None); self.cast({"t": "mend", "id": m["id"], "hit": bool(hit)})
+        if hit: self.wound(m["to"], 100, m["by"], "missile", t)
+
+    def handle(self, p, m):
+        t, kind = now(), m.get("t")
+        if kind == "spawn":
+            if p.alive: return
+            p.hp, p.alive, p.safe, p.hurt_by = 100.0, True, t + SAFE, None; self.cast({"t": "hp", "id": p.id, "hp": 100, "by": 0}); self.stale = True
+        elif kind == "down":
+            if p.alive: self.fell(p, p.hurt_by if t - p.hurt_at < 12 else None, "crash", t)
+        elif kind == "hit":
+            e, n = self.who(m.get("to")), m.get("n")
+            if not isinstance(n, int) or isinstance(n, bool) or not p.alive or not e or e is p or not p.state or not e.state: return
+            if math.dist(p.pos(), e.pos()) > GUN_RANGE: return
+            n = sum(1 for _ in range(min(max(n, 0), 12)) if p.gun.take())
+            if n: p.safe = 0.0; self.wound(e, GUN_DAMAGE * n, p, "gun", t)
+        elif kind == "fire":
+            e, pos, vel = self.who(m.get("to")), m.get("p"), m.get("v")
+            slot = next((i for i, r in enumerate(p.slots) if t >= r), None)
+            if slot is None or not p.alive or not e or e is p or not e.alive or not p.state or not e.state or not all(isinstance(q, list) and len(q) == 3 and all(number(x) for x in q) for q in (pos, vel)): return
+            if math.dist(pos, p.pos()) > 400 or math.dist(p.pos(), e.pos()) > 5000: return
+            p.slots[slot] = t + RELOAD; p.safe = 0.0; p.sock.send({"t": "ammo", "slots": [round(max(0.0, r - t), 1) for r in p.slots]}); self.launch(p, e, pos, vel, t)
+        elif kind == "mres":
+            f = self.flying.get(m.get("id"))
+            if f and p is (f["by"] if hasattr(f["to"], "bot") else f["to"]) and t - f["at"] > .25: self.land(f, m.get("hit") is True, t)
+        elif kind == "cfg":
+            if m.get("bots") in range(0, 8): self.bots = int(m["bots"]); self.stale = True
+        elif kind in ("s", "ping", "hello", "chat", "react"): super().handle(p, m)
+
+    async def loop(self):
+        last = now()
+        while True:
+            await asyncio.sleep(TICK); t = now(); dt = min(.1, max(.001, t - last)); last = t
+            if not self.players:
+                if self.foes: self.foes, self.flying = [], {}
+                continue
+            while len(self.foes) < self.bots: self.foes.append(Bot(len(self.foes))); self.stale = True
+            while len(self.foes) > self.bots: self.foes.pop(); self.stale = True
+            for b in self.foes: b.step(self, t, dt)
+            for m in list(self.flying.values()):
+                if hasattr(m["by"], "bot") and hasattr(m["to"], "bot"):
+                    if t > m["eta"]: self.land(m, random.random() < .55, t)
+                elif t - m["at"] > 13: self.land(m, False, t)
+            for p in self.fighters():                       # powolna naprawa, gdy nikt nie strzela
+                if p.alive and p.hp < 100 and t - p.hurt_at > 10 and t - p.healed > .5: p.hp = min(100.0, p.hp + 3); p.healed = t; self.cast({"t": "hp", "id": p.id, "hp": round(p.hp), "by": 0})
+            if self.stale: self.stale = False; self.cast(self.room())
+            snap = {b.id: b.state for b in self.foes}
+            for p in self.players.values():
+                if p.fresh: snap[p.id] = p.state; p.fresh = False
+            if snap: self.cast({"t": "snap", "p": snap})
+
+
+game, arena = Game(), Arena()
+
+
+async def play(reader, writer, key, game):
     accept = base64.b64encode(hashlib.sha1((key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").encode()).digest()).decode()
     writer.write(("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
                   f"Sec-WebSocket-Accept: {accept}\r\n\r\n").encode())
@@ -319,7 +505,7 @@ async def play(reader, writer, key):
                 if isinstance(m, dict): game.handle(p, m)
             except (ValueError, TypeError, OverflowError, RecursionError): continue   # złe dane nie zrywają gry
     finally:
-        sock.closed = True
+        sock.closed = True; p.alive = False
         game.players.pop(p.id, None)
         game.cast({"t": "bye", "id": p.id})
         game.cast(game.room())
@@ -334,7 +520,7 @@ async def client(reader, writer):
         head = {k.strip().lower(): v.strip() for k, _, v in (h.partition(":") for h in rest if h)}
         url = urlsplit(target); path = unquote(url.path)
         if path == "/ws" and "sec-websocket-key" in head:
-            return await play(reader, writer, head["sec-websocket-key"])
+            return await play(reader, writer, head["sec-websocket-key"], arena if "map=fields" in url.query else game)
         f = (ROOT / (path.lstrip("/") or "index.html")).resolve()
         ok = method in ("GET", "HEAD") and f.is_relative_to(ROOT) and f.is_file()
         body = f.read_bytes() if ok else b"404"
@@ -413,7 +599,7 @@ async def main():
     print(f"Game running: http://localhost:{a.port}   (Ctrl+C to stop)", flush=True)
     try:
         async with srv:
-            await asyncio.gather(srv.serve_forever(), game.loop(), game.records.keeper(), *([tunnel(a.port)] if a.online else []))
+            await asyncio.gather(srv.serve_forever(), game.loop(), arena.loop(), game.records.keeper(), *([tunnel(a.port)] if a.online else []))
     finally: game.records.save()
 
 if __name__ == "__main__":

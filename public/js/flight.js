@@ -1,7 +1,7 @@
 // Model lotu: nośność prostopadła do skrzydeł, opór, opór indukowany, grawitacja, ograniczenie przeciążeń.
 import * as THREE from 'three';
 import { track as T } from './world.js';
-import { room } from './terrain.js';
+import { room, ARENA } from './terrain.js';
 
 const AHEAD = {}, BANK = 1.40, G = 9.81, V3 = THREE.Vector3, UP = new V3(0, 1, 0), clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 export const CRUISE = 240, AB_MAX = 350;
@@ -18,6 +18,8 @@ export class Flight {
     const o = T.at(s, {}); this.pos.set(o.x + o.rx * u, y, o.z + o.rz * u); this.vel.set(o.tx, 0, o.tz).multiplyScalar(speed); this.up.set(0, 1, 0); this.speed = speed; this.n = 1; this.nCmd = 1; this.ax = this.ay = 0; this.ab = 0; this.roll = this.pitch = 0; this.p = this.pr = this.vx = this.vy = this.alpha = this.beta = 0; this.acc.set(0, 0, 0); this.bank = 0; this.keep = 0; this.hold = this.side = this.turned = this.spin = this.idle = 0; this.rolls ??= 0;
     this.sub = this.skim = this.dive = 0; this.deep = 0; this.inW = false; this.minV = 120; this.fuel ??= 60; this.dead = 0; this.near = 99; this.scrape = 0; this.over = 0; T.project(this.pos.x, this.pos.z, -1, this.pro); this.orient();
   }
+  /** Start w dowolnym miejscu mapy: pozycja i kierunek lotu. */
+  place(pos, dir, speed) { this.reset(0, 0, pos.y, speed); this.pos.copy(pos); this.vel.copy(dir).normalize().multiplyScalar(speed); T.project(pos.x, pos.z, -1, this.pro); this.orient(); }
   orient() { // dziób = kierunek lotu + kąt natarcia
     f.copy(this.vel).normalize(); u.copy(this.up).addScaledVector(f, -this.up.dot(f)).normalize(); this.up.copy(u); r.crossVectors(f, u); m.makeBasis(r, u, tmp.copy(f).negate()); this.q.setFromRotationMatrix(m); qd.setFromAxisAngle(tmp.set(1, 0, 0), this.alpha); this.q.multiply(qd); qd.setFromAxisAngle(tmp.set(0, 1, 0), -this.beta); this.q.multiply(qd);
   }
@@ -48,7 +50,7 @@ export class Flight {
       const trim = Math.abs(gam) < .32 ? Math.max(1 - Math.abs(this.ay) / .12, 1 - rise) : 0; if (trim > 0) acc.addScaledVector(uh, clamp(-gam * 1.1 * v, -15, 15) * trim); // mały kąt wznoszenia sam wygasa, duży zostaje
       // pomoc przy ziemi: łagodne opadanie zostanie zatrzymane, ale prawdziwe nurkowanie z drążkiem kończy się zderzeniem
       if (!this.cave) { const q0 = v * .9, low = Math.max(0, this.w.height(this.pos.x, this.pos.z), this.w.height(this.pos.x + f.x * q0, this.pos.z + f.z * q0)), sink = Math.max(0, -this.vel.y), need = sink * sink / (2 * Math.max(2, this.pos.y - low - 4)); if (need > 7) acc.y += Math.min(need * 1.1, 44) * (acc.y < -14 ? .25 : 1); }
-      let keep = 0; if (!this.cave && !this.over) { const q = T.project(this.pos.x + this.vel.x * 1.4, this.pos.z + this.vel.z * 1.4, this.pro.i, AHEAD, 70), b = Math.sign(q.u); keep = -b * clamp((Math.abs(q.u) - room(q.s, b) + 32) * .8, 0, 26); } this.keep += (keep - this.keep) * (1 - Math.exp(-dt * 4)); acc.addScaledVector(rh, this.keep * (1 - .8 * Math.abs(this.ay)) + I.yaw * 9);
+      let keep = 0; if (!ARENA && !this.cave && !this.over) { const q = T.project(this.pos.x + this.vel.x * 1.4, this.pos.z + this.vel.z * 1.4, this.pro.i, AHEAD, 70), b = Math.sign(q.u); keep = -b * clamp((Math.abs(q.u) - room(q.s, b) + 32) * .8, 0, 26); } this.keep += (keep - this.keep) * (1 - Math.exp(-dt * 4)); acc.addScaledVector(rh, this.keep * (1 - .8 * Math.abs(this.ay)) + I.yaw * 9);
       acc.y += G; this.n += (clamp(acc.dot(u) / G * .74 + .26, -9, 9.4) - this.n) * (1 - Math.exp(-dt * 12));
     } else {
       // mysz i autopilot: komputer pokładowy jak w prawdziwym myśliwcu: drążek obraca maszynę, a puszczony drążek trzyma przechył bez kiwania.
@@ -66,7 +68,7 @@ export class Flight {
       // w mocnym przechyle poprawki wysokości nie mogą rozbujać zakrętu: oddanie drążka tylko go luzuje, a samo trzymanie wysokości prawie go nie zmienia
       const nLo = lev * (this.ay < -.05 ? .5 : .68), nHi = this.ay > .05 ? lev + (nMax - lev) * this.ay : lev * 1.4, nT = clamp((aV / G + Math.cos(gam)) / cb, nLo + (-2.5 - 4 * push - nLo) * flat, Math.min(nMax, nHi + (nMax - nHi) * flat)); this.n += (nT - this.n) * (1 - Math.exp(-dt * 9)); acc.copy(u).multiplyScalar(this.n * G);
       // gdy tor lotu za 1,4 s kończy się na ścianie, maszyna lekko się od niej odsuwa (bez zmiany przechyłu)
-      let keep = 0; if (!this.cave && !this.over) { const q = T.project(this.pos.x + this.vel.x * 1.4, this.pos.z + this.vel.z * 1.4, this.pro.i, AHEAD, 70), e = Math.sign(q.u); keep = -e * clamp((Math.abs(q.u) - room(q.s, e) + 32) * .8, 0, 26); } this.keep += (keep - this.keep) * (1 - Math.exp(-dt * 4)); acc.addScaledVector(rh, this.keep + I.yaw * 9);
+      let keep = 0; if (!ARENA && !this.cave && !this.over) { const q = T.project(this.pos.x + this.vel.x * 1.4, this.pos.z + this.vel.z * 1.4, this.pro.i, AHEAD, 70), e = Math.sign(q.u); keep = -e * clamp((Math.abs(q.u) - room(q.s, e) + 32) * .8, 0, 26); } this.keep += (keep - this.keep) * (1 - Math.exp(-dt * 4)); acc.addScaledVector(rh, this.keep + I.yaw * 9);
     }
     // licznik beczek dla tricks.js: pełny obrót w jedną stronę, także z krótką przerwą; zawrócenie albo dłuższy postój zaczyna od nowa
     { const w = Math.abs(this.p), e = Math.sign(this.p); this.idle = w < .3 ? this.idle + dt : 0; if (this.idle > .8 || (w > .25 && e !== this.spin)) { this.turned = 0; this.spin = e; } this.turned += w * dt; if (this.turned > 5.9) { this.turned -= 2 * Math.PI; this.rolls++; } }
@@ -93,7 +95,7 @@ export class Flight {
     // muśnięcie skrzydłem albo ślizg są bezpieczne, ale maszyna całkiem pod wodą (albo uderzająca w nią stromo) się rozpada
     this.deep = river && this.pos.y < -2.2 ? this.deep + dt : 0; if (!ghost && (this.deep > .1 || (river && this.pos.y < -.6 && this.vel.y < -46))) { this.hitKind = 'water'; this.hitPt = 0; this.hitN = new V3(0, 1, 0); return 'crash'; }
     // za wysoko albo poza kanionem
-    const out = !this.cave && (this.pos.y > T.rim(this.pro.s) + 55 || Math.abs(this.pro.u) > T.width(this.pro.s) + 230); this.over = out ? this.over + dt : Math.max(0, this.over - dt * 2); if (this.over > 14) return 'crash'; // zwykle wcześniej trafia rakieta (sam.js)
+    const out = ARENA ? this.pos.y > 2400 || Math.max(Math.abs(this.pos.x), Math.abs(this.pos.z)) > 4700 : !this.cave && (this.pos.y > T.rim(this.pro.s) + 55 || Math.abs(this.pro.u) > T.width(this.pro.s) + 230); this.over = out ? this.over + dt : Math.max(0, this.over - dt * 2); if (this.over > (ARENA ? 20 : 14)) return 'crash'; // zwykle wcześniej trafia rakieta (sam.js)
     return null;
   }
   collide(ghost) {

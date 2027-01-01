@@ -42,8 +42,9 @@
 </div>
 
 <main id="menu">
-  <header><h1>Canyon 900</h1><p>Jet racing just above the canyon floor.</p></header>
+  <header><h1>Canyon 900</h1><p id="tagline">Jet racing just above the canyon floor.</p></header>
   <form id="form">
+    <div id="maps" role="group" aria-label="Map"><button type="button" data-map="canyon"><b>Canyon</b><small>race</small></button><button type="button" data-map="fields"><b>Green fields</b><small>dogfight</small></button></div>
     <div class="row"><label for="name">Your nickname</label><input id="name" maxlength="16" autocomplete="off" spellcheck="false" placeholder="Pilot"></div>
     <div id="jet"><button type="button" id="jprev" aria-label="Previous jet">‹</button><div aria-live="polite"><b id="jname"></b><small id="jinfo"></small></div><button type="button" id="jnext" aria-label="Next jet">›</button><div id="jstats"></div></div>
     <fieldset><legend>Jet color</legend><div id="colors"></div></fieldset>
@@ -61,7 +62,7 @@
     <div><dt><kbd>A</kbd><kbd>D</kbd></dt><dd>roll (hold for barrel rolls)</dd></div><div><dt><kbd>W</kbd><kbd>S</kbd></dt><dd>pull, push the nose</dd></div>
     <div><dt><kbd>Shift</kbd></dt><dd>afterburner</dd></div><div><dt><kbd>Space</kbd></dt><dd>brake</dd></div>
     <div><dt><kbd>C</kbd></dt><dd>camera</dd></div><div><dt><kbd>V</kbd></dt><dd>look back</dd></div>
-    <div><dt><kbd>R</kbd></dt><dd>back to track</dd></div><div><dt><kbd>Q</kbd><kbd>E</kbd></dt><dd>slip</dd></div>
+    <div class="track"><dt><kbd>R</kbd></dt><dd>back to track</dd></div><div><dt><kbd>Q</kbd><kbd>E</kbd></dt><dd>slip</dd></div>
     <div><dt><kbd>F</kbd></dt><dd>colored smoke</dd></div>
     <div><dt><kbd>X</kbd></dt><dd>eject</dd></div><div><dt><kbd>T</kbd></dt><dd>chat</dd></div>
     <div><dt><kbd>1</kbd>–<kbd>4</kbd></dt><dd>reactions</dd></div><div><dt><kbd>Tab</kbd></dt><dd>records</dd></div>

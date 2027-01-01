@@ -1,6 +1,8 @@
 // Matematyka świata: szum, tor, wysokość terenu i siatka ścian. Bez Three.js, bo liczą to też wątki (worker.js).
+/** Mapa z adresu strony: ?map=fields to płaska okolica do walki, bez parametru jest kanion. */
+export const ARENA = new URLSearchParams(globalThis.location?.search ?? '').get('map') === 'fields';
 export const SCALE = 1.6;                      // długość i promienie zakrętów względem pierwszej wersji toru (18,3 km)
-export const SIZE = 12288, HALF = SIZE / 2, MAP = SIZE / 8; // MAP: bok tekstury z cieniami, 8 m na piksel
+export const SIZE = 12288, HALF = SIZE / 2, MAP = ARENA ? 1024 : SIZE / 8; // MAP: bok tekstury z cieniami, 8 m na piksel
 export const CELL = 4, N = SIZE / CELL + 1;          // siatka wysokości co 4 m
 const DS = 8;                                  // krok próbek toru
 export const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -30,11 +32,11 @@ export const fbm = (x, y, o) => { let s = 0, a = .5; for (let i = 0; i < o; i++)
 export const noise3 = (x, y, z) => (noise(x + y * .53, z - y * .31) + noise(y + z * .47 + 40, x - z * .29) + noise(z + x * .41 + 80, y - x * .37)) / 1.8;
 
 // Kolejność przeszkód na trasie; odcinki co STEP metrów
-export const PLAN = ['start', 'arch', 'pillars', 'spurs', 'spurs2', 'bridge', 'turbines', 'arch', 'tunnel', 'cable', 'pillars', 'slab', 'spurs2', 'spurs', 'arch2', 'bridge',
+export const PLAN = ARENA ? Array(28).fill('open') : ['start', 'arch', 'pillars', 'spurs', 'spurs2', 'bridge', 'turbines', 'arch', 'tunnel', 'cable', 'pillars', 'slab', 'spurs2', 'spurs', 'arch2', 'bridge',
   'turbines', 'tunnel', 'pillars', 'cable', 'slab', 'spurs', 'arch', 'pillars', 'spurs2', 'tunnel', 'arch2', 'open'];
 
 // ---- tor --------------------------------------------------------------
-const HARM = [[2, 430, 4.36], [3, 320, .1], [5, 205, 3.02], [7, 45, 3.5]]; // mało wysokich składowych = długie, łagodne zakręty (promień od ok. 1300 m)
+const HARM = ARENA ? [] : [[2, 430, 4.36], [3, 320, .1], [5, 205, 3.02], [7, 45, 3.5]]; // mało wysokich składowych = długie, łagodne zakręty (promień od ok. 1300 m)
 export const track = (() => {
   const M = 20000, pts = [], len = [0];
   for (let i = 0; i <= M; i++) {
@@ -66,9 +68,9 @@ export const track = (() => {
     o.i = bi; o.s = wrap(bi * ds + dx * TX[bi] + dz * TZ[bi]); o.u = -dx * TZ[bi] + dz * TX[bi]; return o;
   };
   const pn = (s, f, seed) => { const a = s / L * Math.PI * 2; return noise(Math.cos(a) * f + seed, Math.sin(a) * f + seed * 1.7); };
-  const base = s => 84 + 22 * pn(s, 9, 13.3), tun = PLAN.flatMap((k, i) => k === 'tunnel' ? [i * L / PLAN.length] : []);
+  const base = s => ARENA ? 1e5 : 84 + 22 * pn(s, 9, 13.3), tun = PLAN.flatMap((k, i) => k === 'tunnel' ? [i * L / PLAN.length] : []);
   const width = s => { let w = base(s); for (const t of tun) { let d = Math.abs(wrap(s) - t); d = Math.min(d, L - d); if (d < 330) w += (Math.max(w, 112) - w) * (1 - smooth(165, 330, d)); } return w; }; // w tunelach kanion jest szerszy niż sam tunel
-  const rim = s => 172 + 48 * pn(s, 4, 31.7);
+  const rim = s => ARENA ? 1e5 : 172 + 48 * pn(s, 4, 31.7);
   return { L, n, ds, X, Z, TX, TZ, K, at, project, wrap, width, rim };
 })();
 

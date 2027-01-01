@@ -6,7 +6,7 @@ import { HALF, SIZE, track as T } from './terrain.js';
 export const riverU = s => 24 * Math.sin(s / 173) + 9 * Math.sin(s / 61), riverW = s => 21 + 7 * Math.sin(s / 410); // tak samo jak w heightAt()
 const slope = s => 24 / 173 * Math.cos(s / 173) + 9 / 61 * Math.cos(s / 61), COLS = 8, STEP = 8, PARTS = 28;
 
-export function makeRiver(world, SKY) {
+export function riverMaterial(world, SKY) {
   const mat = new THREE.ShaderMaterial({ transparent: true, fog: true, side: THREE.DoubleSide, uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog) },
     vertexShader: `attribute vec4 aR; attribute vec2 aD; varying vec4 vR; varying vec2 vD;\n#include <fog_pars_vertex>\nvoid main(){ vR = aR; vD = aD; vec4 mvPosition = modelViewMatrix * vec4(position, 1.); gl_Position = projectionMatrix * mvPosition;\n#include <fog_vertex>\n}`,
     fragmentShader: `uniform sampler2D tMap, tNoise, tGrad, tSky; uniform highp sampler2DArray tAlb; uniform float time; varying vec4 vR; varying vec2 vD; // vR: droga z prądem, odległość od nurtu [m], bystrze 0..1, połowa szerokości; vD: kierunek prądu\n#include <fog_pars_fragment>\n${SKY}
@@ -49,7 +49,10 @@ export function makeRiver(world, SKY) {
       gl_FragColor = vec4(max(col, 0.), max(max(a, F), foam) * smoothstep(-.9, .25, depth));
       #include <fog_fragment>\n}` });
   Object.assign(mat.uniforms, world.uni);
-  world.hot(mat); const group = new THREE.Group(), rows = Math.ceil((T.L + 90) / STEP), per = Math.ceil(rows / PARTS), o = {}; // na linii startu koryto się urywa, więc końce wstęgi zachodzą na siebie
+  world.hot(mat); return mat;
+}
+export function makeRiver(world, SKY) {
+  const mat = riverMaterial(world, SKY), group = new THREE.Group(), rows = Math.ceil((T.L + 90) / STEP), per = Math.ceil(rows / PARTS), o = {}; // na linii startu koryto się urywa, więc końce wstęgi zachodzą na siebie
   for (let k = 0; k < PARTS; k++) {
     const n = Math.min(per, rows - k * per), P = [], R = [], D = [], I = []; if (n < 1) break;
     for (let i = 0; i <= n; i++) { const s = -45 + (k * per + i) * STEP, rw = riverW(s), hw = rw + 17, c = riverU(s), e = slope(s), rap = THREE.MathUtils.smoothstep(-Math.sin(s / 410), .30, .88); T.at(s, o); const x = o.tx + o.rx * e, z = o.tz + o.rz * e; for (let j = 0; j <= COLS; j++) { const l = (j / COLS * 2 - 1) * hw; P.push(o.x + o.rx * (c + l), 0, o.z + o.rz * (c + l)); R.push(s, l, rap, rw); D.push(x, z); if (i < n && j < COLS) { const a = i * (COLS + 1) + j; I.push(a, a + 1, a + COLS + 1, a + 1, a + COLS + 2, a + COLS + 1); } } }

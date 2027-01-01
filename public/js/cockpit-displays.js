@@ -1,6 +1,6 @@
 // Ekrany i wskaźniki kabiny rysowane na płótnach: HUD, mapa taktyczna, silnik, sztuczny horyzont oraz napisy na pulpitach.
 import * as THREE from 'three';
-import { track as T, rng } from './terrain.js';
+import { track as T, rng, ARENA } from './terrain.js';
 
 export const HUD_K = .34; // tangens połowy kąta widzenia wyświetlacza na szybie
 const V3 = THREE.Vector3, A = new V3(), B = new V3(), F = '"Saira Condensed", "Arial Narrow", sans-serif', G = '#46ff7e', DIM = 'rgba(70,255,126,.55)', clamp = (x, a, b) => Math.min(b, Math.max(a, x)), D2 = 180 / Math.PI;
@@ -41,12 +41,12 @@ export class Displays {
   }
 
   map(s) {
-    const x = this.x.map, W = 320, k = .155, cy = 214; x.setTransform(1, 0, 0, 1, 0, 0); x.fillStyle = '#03110c'; x.fillRect(0, 0, W, W); const f = A.set(0, 0, -1).applyQuaternion(s.q), h = Math.atan2(f.x, -f.z), cs = Math.cos(h), sn = Math.sin(h), P = (X, Z) => { const a = (X - s.pos.x) * k, b = (Z - s.pos.z) * k; return [160 + a * cs + b * sn, cy - a * sn + b * cs]; };
+    const x = this.x.map, W = 320, k = ARENA ? .062 : .155, cy = 214; x.setTransform(1, 0, 0, 1, 0, 0); x.fillStyle = '#03110c'; x.fillRect(0, 0, W, W); const f = A.set(0, 0, -1).applyQuaternion(s.q), h = Math.atan2(f.x, -f.z), cs = Math.cos(h), sn = Math.sin(h), P = (X, Z) => { const a = (X - s.pos.x) * k, b = (Z - s.pos.z) * k; return [160 + a * cs + b * sn, cy - a * sn + b * cs]; };
     x.strokeStyle = 'rgba(70,255,150,.16)'; x.lineWidth = 1.5; for (const r of [62, 124, 186]) { x.beginPath(); x.arc(160, cy, r, 0, 7); x.stroke(); } const i0 = s.pro.i, pts = []; for (let i = -70; i <= 260; i += 4) { const j = (i0 + i + T.n) % T.n; pts.push(j); }
-    x.lineJoin = 'round'; for (const [w, col] of [[26, '#5b3a22'], [21, '#0c2a22'], [5, '#2f8fb0']]) { x.strokeStyle = col; x.lineWidth = w; x.beginPath(); pts.forEach((j, q) => { const p = P(T.X[j], T.Z[j]); q ? x.lineTo(...p) : x.moveTo(...p); }); x.stroke(); }
+    x.lineJoin = 'round'; if (!ARENA) for (const [w, col] of [[26, '#5b3a22'], [21, '#0c2a22'], [5, '#2f8fb0']]) { x.strokeStyle = col; x.lineWidth = w; x.beginPath(); pts.forEach((j, q) => { const p = P(T.X[j], T.Z[j]); q ? x.lineTo(...p) : x.moveTo(...p); }); x.stroke(); }
     for (const g of s.gates) { const p = P(g.c.x, g.c.z); if (p[0] < -9 || p[0] > 329 || p[1] < -9 || p[1] > 329) continue; const nx = g.i === s.gate?.i; x.fillStyle = nx ? '#d8ff3e' : '#6f8f7a'; x.save(); x.translate(...p); x.rotate(.785); x.fillRect(nx ? -7 : -4, nx ? -7 : -4, nx ? 14 : 8, nx ? 14 : 8); x.restore(); }
     for (const o of s.rivals) { const p = P(o.pos.x, o.pos.z); x.fillStyle = o.color; x.strokeStyle = '#fff'; x.lineWidth = 2; x.beginPath(); x.arc(...p, 6.5, 0, 7); x.fill(); x.stroke(); } for (const m of s.missiles) { const p = P(m.p.x, m.p.z); x.fillStyle = '#ff3a1e'; x.beginPath(); x.arc(clamp(p[0], 8, 312), clamp(p[1], 8, 312), 8, 0, 7); x.fill(); }
-    x.fillStyle = '#eafff2'; x.beginPath(); x.moveTo(160, cy - 13); x.lineTo(170, cy + 11); x.lineTo(160, cy + 5); x.lineTo(150, cy + 11); x.fill(); x.fillStyle = '#8dffc0'; x.font = `700 21px ${F}`; x.textAlign = 'left'; x.fillText('MAP', 12, 26); x.textAlign = 'right'; x.fillText(`${Math.round((s.pro.s / T.L) * 100)}%`, 308, 26); this.scan(x, W, s.t);
+    x.fillStyle = '#eafff2'; x.beginPath(); x.moveTo(160, cy - 13); x.lineTo(170, cy + 11); x.lineTo(160, cy + 5); x.lineTo(150, cy + 11); x.fill(); x.fillStyle = '#8dffc0'; x.font = `700 21px ${F}`; x.textAlign = 'left'; x.fillText(ARENA ? 'RADAR' : 'MAP', 12, 26); x.textAlign = 'right'; x.fillText(ARENA ? '3 KM' : `${Math.round((s.pro.s / T.L) * 100)}%`, 308, 26); this.scan(x, W, s.t);
   }
   engine(s) {
     const x = this.x.engine, W = 320; x.setTransform(1, 0, 0, 1, 0, 0); x.fillStyle = '#040b12'; x.fillRect(0, 0, W, W); x.textAlign = 'center'; x.textBaseline = 'middle'; this.rpm = (this.rpm ?? 60) + ((s.ab ? 104 : s.brake ? 62 : 88) + Math.sin(s.t * 9) * .6 - (this.rpm ?? 60)) * .22; this.egt = (this.egt ?? 500) + ((s.ab ? 940 : 620) - (this.egt ?? 500)) * .10;

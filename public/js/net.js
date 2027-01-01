@@ -4,7 +4,7 @@ export class Net {
     addEventListener('pagehide', () => { this.gone = true; this.ws.close(); }); addEventListener('pageshow', e => { if (e.persisted) location.reload(); }); } // zamrożona karta nie może zostawić na liście gracza-ducha
   now() { return performance.now() / 1000 + this.off; }
   connect() {
-    const ws = this.ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws');
+    const ws = this.ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws' + (new URLSearchParams(location.search).get('map') === 'fields' ? '?map=fields' : ''));
     ws.onopen = () => { this.ok = true; this.tries = 0; this.best = 1e9; if (this.me) this.hello(this.me); for (let i = 0; i < 5; i++) setTimeout(() => this.ping(), i * 150); this.on.link?.(true); };
     ws.onmessage = e => {
       const m = JSON.parse(e.data);

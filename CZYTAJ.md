@@ -27,11 +27,19 @@ Potrzebny jest Python 3.10+ i internet (silnik Three.js oraz czcionki wczytują 
 - `C` zmienia widok: zza maszyny, z kabiny, z daleka. W kabinie prawy przycisk myszy (przy sterowaniu klawiaturą) pozwala się rozglądać, a `V` patrzy do tyłu. Wyświetlacz na szybie pokazuje prędkość, wysokość, następną bramkę i rywali.
 - Popisy dają punkty stylu. Im więcej różnych w jednej serii, tym wyższy mnożnik i więcej paliwa. Przykłady: beczka (pełny obrót klawiszem `A` albo `D`) 150, podwójna 250, potrójna 500, bramka na żyletkę 250, slalom 300, wyprzedzenie 300, lot nad pociągiem 400, puszczanie kaczek po rzece 700, unik przed rakietą 800, czyste okrążenie 1000, rekord trasy 2000, komplet bramek 2500. Całą listę ma `tricks.js`.
 
+## Druga mapa: pola (walka w powietrzu)
+
+- W menu wybierz **Green fields** albo otwórz adres z `?map=fields`. To osobny pokój: gracze z kanionu i z pól się nie widzą.
+- Lewy przycisk myszy albo `J`: karabin bez limitu amunicji. Żółte kółko pokazuje, gdzie celować, żeby trafić lecącego przeciwnika.
+- Prawy przycisk albo `K`: rakieta. Najpierw utrzymaj cel przed sobą, aż pojawi się LOCKED. Masz dwie, każda wraca po 2 minutach.
+- `R`: następny cel. Gdy leci w Ciebie rakieta, skręcaj jak najmocniej.
+- Boty (0–7) ustawia się w prawym dolnym rogu. Po 10 s bez trafień samolot powoli się naprawia.
+
 ## Pliki
 
 - `server.py`: serwer, zasady wyścigu, przekazywanie pozycji
 - `public/js/terrain.js`: tor, kolejność przeszkód (`PLAN`) i kształt kanionu; `world.js`: skały, niebo, woda, rośliny; `obstacles.js`: przeszkody
-- `public/js/flight.js`: model lotu; `jet.js`: odrzutowce (lista `JETS`); `crash.js`: wraki i cząstki; `blast.js`: kula ognia i fala uderzeniowa; `death.js`: efekt rozbicia na ekranie; `flame.js`: dopalacz; `secret.js`, `secret-path.js`: tajne tunele; `sam.js`: rakiety; `tricks.js`: punkty za popisy; `river.js`: rzeka; `cockpit.js`, `cockpit-displays.js`: kabina i jej ekrany; `water.js`: bryzgi i kanistry; `eject.js`: katapulta; `audio-extra.js`: dźwięki wody, nurkowania i pilota; `main.js`: gra, kamera, HUD; `post.js`: rozmycie ruchu i pył
+- `public/js/flight.js`: model lotu; `jet.js`: odrzutowce (lista `JETS`); `crash.js`: wraki i cząstki; `blast.js`: kula ognia i fala uderzeniowa; `death.js`: efekt rozbicia na ekranie; `flame.js`: dopalacz; `secret.js`, `secret-path.js`: tajne tunele; `sam.js`: rakiety; `tricks.js`: punkty za popisy; `river.js`: rzeka; `cockpit.js`, `cockpit-displays.js`: kabina i jej ekrany; `fields.js`: mapa z polami; `arena.js`: broń i celownik (serwer: `class Arena`); `water.js`: bryzgi i kanistry; `eject.js`: katapulta; `audio-extra.js`: dźwięki wody, nurkowania i pilota; `main.js`: gra, kamera, HUD; `post.js`: rozmycie ruchu i pył
 - `public/js/extras.js`, `social.js`: miejsca na dodatkowe moduły, podział pracy jest w `PROMPTY.md`
 - `tools/jets.py`, `jetkit.py`, `bake_jet.py`: skrypty Blendera, które modelują odrzutowce i malują tekstury; `prep_*.py`: skrypty, które z materiałów Poly Haven zrobiły lekkie pliki gry
 
