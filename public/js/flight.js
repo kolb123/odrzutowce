@@ -15,14 +15,12 @@ export class Flight {
   /** Osiągi i punkty kolizji konkretnej maszyny. */
   setJet(spec, meta) { this.k = spec ?? { speed: 1, accel: 1, turn: 1, roll: 1 }; const h = meta?.half ?? 6.4, a = meta?.nose ?? 9.5, b = meta?.tail ?? 8.5, t = meta?.tip ?? [6.4, 0, 3]; this.pts = [[0, 0, 0, 1], [0, -.1, a - 1.4, .45], [-h + .25, t[1], -t[2] + .8, .35], [h - .25, t[1], -t[2] + .8, .35], [0, .2, -b + 1.4, .9]]; }
   reset(s, u, y, speed) {
-    const o = T.at(s, {}); this.pos.set(o.x + o.rx * u, y, o.z + o.rz * u); this.vel.set(o.tx, 0, o.tz).multiplyScalar(speed); this.up.set(0, 1, 0); this.speed = speed; this.n = 1; this.nCmd = 1; this.ax = this.ay = 0; this.ab = 0; this.roll = this.pitch = 0; this.p = this.pr = this.vx = this.vy = this.alpha = this.beta = 0; this.acc.set(0, 0, 0); this.bank = 0; this.keep = 0; this.hold = this.side = this.turned = this.spin = 0; this.rolls ??= 0;
-    this.sub = this.skim = this.dive = 0; this.deep = 0; this.inW = false; this.minV = 120; this.vb = 0; this.vroll = 0; this.fuel ??= 60; this.dead = 0; this.near = 99; this.scrape = 0; this.over = 0; T.project(this.pos.x, this.pos.z, -1, this.pro); this.orient();
+    const o = T.at(s, {}); this.pos.set(o.x + o.rx * u, y, o.z + o.rz * u); this.vel.set(o.tx, 0, o.tz).multiplyScalar(speed); this.up.set(0, 1, 0); this.speed = speed; this.n = 1; this.nCmd = 1; this.ax = this.ay = 0; this.ab = 0; this.roll = this.pitch = 0; this.p = this.pr = this.vx = this.vy = this.alpha = this.beta = 0; this.acc.set(0, 0, 0); this.bank = 0; this.keep = 0; this.hold = this.side = this.turned = this.spin = this.idle = 0; this.rolls ??= 0;
+    this.sub = this.skim = this.dive = 0; this.deep = 0; this.inW = false; this.minV = 120; this.fuel ??= 60; this.dead = 0; this.near = 99; this.scrape = 0; this.over = 0; T.project(this.pos.x, this.pos.z, -1, this.pro); this.orient();
   }
   orient() { // dziób = kierunek lotu + kąt natarcia
-    f.copy(this.vel).normalize(); u.copy(this.up).addScaledVector(f, -this.up.dot(f)).normalize(); this.up.copy(u); r.crossVectors(f, u); m.makeBasis(r, u, tmp.copy(f).negate()); this.q.setFromRotationMatrix(m); qd.setFromAxisAngle(tmp.set(1, 0, 0), this.alpha); this.q.multiply(qd); qd.setFromAxisAngle(tmp.set(0, 1, 0), -this.beta); this.q.multiply(qd); if (this.vroll) { qd.setFromAxisAngle(tmp.set(0, 0, -1), this.vroll); this.q.multiply(qd); }
+    f.copy(this.vel).normalize(); u.copy(this.up).addScaledVector(f, -this.up.dot(f)).normalize(); this.up.copy(u); r.crossVectors(f, u); m.makeBasis(r, u, tmp.copy(f).negate()); this.q.setFromRotationMatrix(m); qd.setFromAxisAngle(tmp.set(1, 0, 0), this.alpha); this.q.multiply(qd); qd.setFromAxisAngle(tmp.set(0, 1, 0), -this.beta); this.q.multiply(qd);
   }
-  /** Beczka: pełny obrót wokół osi, tor lotu bez zmian. */
-  barrel(dir) { if (this.vb) return false; this.vb = dir; this.vt = 0; return true; }
   /** Zwraca 'crash' przy zderzeniu. expert = pełna kontrola przechylenia. */
   step(dt, expert, draft, ghost) {
     if (this.secrets && this.secrets.follow(this) === 'veil') this.veil = true;
@@ -70,7 +68,8 @@ export class Flight {
       // gdy tor lotu za 1,4 s kończy się na ścianie, maszyna lekko się od niej odsuwa (bez zmiany przechyłu)
       let keep = 0; if (!this.cave && !this.over) { const q = T.project(this.pos.x + this.vel.x * 1.4, this.pos.z + this.vel.z * 1.4, this.pro.i, AHEAD, 70), e = Math.sign(q.u); keep = -e * clamp((Math.abs(q.u) - room(q.s, e) + 32) * .8, 0, 26); } this.keep += (keep - this.keep) * (1 - Math.exp(-dt * 4)); acc.addScaledVector(rh, this.keep + I.yaw * 9);
     }
-    this.turned = this.p * this.spin > 0 && Math.abs(this.p) > .5 ? this.turned + Math.abs(this.p) * dt : 0; this.spin = Math.sign(this.p); if (this.turned > 5.9) { this.turned -= 2 * Math.PI; this.rolls++; } // pełne beczki kręcone klawiszem liczy tricks.js
+    // licznik beczek dla tricks.js: pełny obrót w jedną stronę, także z krótką przerwą; zawrócenie albo dłuższy postój zaczyna od nowa
+    { const w = Math.abs(this.p), e = Math.sign(this.p); this.idle = w < .3 ? this.idle + dt : 0; if (this.idle > .8 || (w > .25 && e !== this.spin)) { this.turned = 0; this.spin = e; } this.turned += w * dt; if (this.turned > 5.9) { this.turned -= 2 * Math.PI; this.rolls++; } }
     const aT = clamp(this.n * 1.0 * (230 / Math.max(150, v)) ** 1.2, -4, 14) * Math.PI / 180; this.alpha += (aT - this.alpha) * (1 - Math.exp(-dt * 9)); this.beta += (I.yaw * .07 + this.p * .010 - this.beta) * (1 - Math.exp(-dt * 6));
     this.roll += (rollRate / pMax - this.roll) * Math.min(1, dt * 10); this.pitch += ((this.n - 1) / 8 - this.pitch) * Math.min(1, dt * 8);
     // ciąg i opór
@@ -85,7 +84,7 @@ export class Flight {
     if (river && this.pos.y > -.4 && this.pos.y < 4.5 && Math.abs(I.y) < .3 && Math.abs(f.y) < .16) lift += clamp((.9 - this.pos.y) * 24 - this.vel.y * 8, -70, 70); // bez ruchu drążka maszyna trzyma się tafli
     f.multiplyScalar(thrust - drag); acc.add(f).addScaledVector(UP, lift - G); this.acc.copy(acc);
     this.vel.addScaledVector(acc, dt); this.speed = this.vel.length(); this.minV = dep > .05 ? 48 : Math.min(120, this.minV + dt * 62); if (this.speed < this.minV) { this.vel.multiplyScalar(this.minV / this.speed); this.speed = this.minV; }
-    f.copy(this.vel).normalize(); qd.setFromAxisAngle(f, rollRate * dt); this.up.copy(u).applyQuaternion(qd); if (this.vb) { this.vt += dt / (1.35 / K.roll); const t = Math.min(1, this.vt); this.vroll = this.vb * 6.2832 * (t * t * (3 - 2 * t)); if (t >= 1) { this.vb = 0; this.vroll = 0; } } this.orient();
+    f.copy(this.vel).normalize(); qd.setFromAxisAngle(f, rollRate * dt); this.up.copy(u).applyQuaternion(qd); this.orient();
     const sub = Math.ceil(this.speed * dt / 2.2), h = dt / sub; this.scrape = Math.max(0, this.scrape - dt * 3);
     for (let i = 0; i < sub; i++) { this.pos.addScaledVector(this.vel, h); if (!this.cave) T.project(this.pos.x, this.pos.z, this.pro.i, this.pro, 4); if (this.collide(ghost)) return 'crash'; }
     // przejście przez powierzchnię: uderzenie zależy od kąta, a zdarzenie `surf` odbiera grafika i dźwięk

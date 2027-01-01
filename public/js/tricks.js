@@ -4,7 +4,7 @@ import * as THREE from 'three';
 
 /** Jednorazowe popisy. */
 export const HIT = {
-  barrel2: ['Double barrel roll', 250], barrel3: ['Triple barrel roll', 500], slalom: ['Slalom', 300], leap: ['Water bounce', 200], dolphin: ['Skipping stones', 700], late: ['Last-second pull-up', 350], candle: ['Zoom climb', 200],
+  barrel: ['Barrel roll', 150], barrel2: ['Double barrel roll', 250], barrel3: ['Triple barrel roll', 500], slalom: ['Slalom', 300], leap: ['Water bounce', 200], dolphin: ['Skipping stones', 700], late: ['Last-second pull-up', 350], candle: ['Zoom climb', 200],
   arch: ['Under the arch', 200], bridge: ['Under the bridge', 150], over: ['Over the bridge', 250], tunnel: ['Through the tunnel', 300], turbines: ['Between the turbines', 200], cable: ['Under the cable car', 150], pillars: ['Between the spires', 200], slab: ['Under the slab', 200], hair: ['By a hair', 200],
   shower: ['Shower', 400], train: ['Over the train', 400], birds: ['Startled birds', 120], balloon: ['Past the balloon', 600],
   centre: ['Gate center', 100], gateRoll: ['Barrel roll gate', 300], gateMach: ['Supersonic gate', 200], gateEdge: ['Knife-edge gate', 250], allGates: ['All gates', 2500],
@@ -22,7 +22,7 @@ const F = new THREE.Vector3(), Q = new THREE.Vector3();
 export function create(ctx) {
   const { G, ST, T, course, me, net } = ctx, fl = () => ctx.flight, el = (t, p = {}, ...k) => { const e = Object.assign(document.createElement(t), p); e.append(...k); return e; };
   document.head.append(el('style', { textContent: CSS })); const list = el('ol', { id: 'tricks' }); ctx.hud.append(list);
-  const used = new Map(), held = {}, seen = new Map(), s = { barrels: 0, barrelAt: -9, wasBarrel: false, turns: [], side: 0, leaps: [], low: null, cand: 0, near: 99, gates: 0, crashes: 0, last: 0, races: 0 };
+  const used = new Map(), held = {}, seen = new Map(), s = { barrels: 0, barrelAt: -9, turns: [], side: 0, leaps: [], low: null, cand: 0, near: 99, gates: 0, crashes: 0, last: 0, races: 0 };
   let show = null; const parts = () => (show ??= ctx.scene.getObjectByName('atrakcje') ?? null)?.userData.parts ?? [], part = n => parts().find(p => p.constructor.name === n && !p.off);
   const ok = () => ctx.flying() && !G.dead && (G.mode === 'fly' || G.mode === 'auto');
 
@@ -37,8 +37,8 @@ export function create(ctx) {
   const once = (k, t, gap) => { if (t - (seen.get(k) ?? -999) < gap) return false; seen.set(k, t); return true; };
 
   function acrobatics(f, dt, t) {
-    F.copy(f.vel).divideScalar(f.speed); const roll = f.vb ? 1 : 0;
-    const spun = f.rolls !== (s.rolls ?? f.rolls); s.rolls = f.rolls; if (spun) ctx.style('Barrel roll', 150); if (spun || (roll && (!s.wasBarrel || f.vt < s.vt))) { s.barrels = t - s.barrelAt < 3.1 ? s.barrels + 1 : 1; s.barrelAt = t; if (s.barrels === 2) hit('barrel2'); if (s.barrels >= 3) hit('barrel3'); } s.wasBarrel = !!roll; s.vt = f.vt;
+    F.copy(f.vel).divideScalar(f.speed); const roll = Math.abs(f.p) > 1.6; // właśnie się obraca
+    const spun = f.rolls !== (s.rolls ?? f.rolls); s.rolls = f.rolls; if (spun) { s.barrels = t - s.barrelAt < 3.1 ? s.barrels + 1 : 1; s.barrelAt = t; hit(s.barrels === 1 ? 'barrel' : s.barrels === 2 ? 'barrel2' : 'barrel3'); } // pełny obrót klawiszami A/D
     flow('back', !roll && f.up.y < -.5, dt); flow('edge', !roll && Math.abs(f.up.y) < .25 && f.n < 3, dt); flow('heavy', f.n > 7.4, dt, .5); flow('mach', f.speed > 343, dt, 1);
     const side = f.ax > .6 ? 1 : f.ax < -.6 ? -1 : 0; if (side && side !== s.side) { s.side = side; s.turns = s.turns.filter(q => t - q < 5); s.turns.push(t); if (s.turns.length >= 4) { s.turns.length = 0; hit('slalom'); } }
     s.wet = f.skim > .22 ? (s.wet ?? 0) + dt : s.wet; if (f.skim > .22) s.wetAt = t; if (s.wet > .3 && f.vel.y > 13 && t - s.wetAt < 1.2) { s.wet = 0; hit('leap'); s.leaps = s.leaps.filter(q => t - q < 14); s.leaps.push(t); if (s.leaps.length >= 3) { s.leaps.length = 0; hit('dolphin'); } } if (t - (s.wetAt ?? t) > 1.2) s.wet = 0;
@@ -60,7 +60,7 @@ export function create(ctx) {
   }
 
   function gate(d, f, t) {
-    if (!d.ok) { s.gates = 0; return; } const g = course.gates[d.i]; if (Math.abs(f.pro.u - g.u) < 4.5) hit('centre'); if (f.vb || Math.abs(f.p) > 1.6) hit('gateRoll'); else if (Math.abs(f.up.y) < .4) hit('gateEdge'); if (f.speed > 343) hit('gateMach');
+    if (!d.ok) { s.gates = 0; return; } const g = course.gates[d.i]; if (Math.abs(f.pro.u - g.u) < 4.5) hit('centre'); if (Math.abs(f.p) > 1.6) hit('gateRoll'); else if (Math.abs(f.up.y) < .4) hit('gateEdge'); if (f.speed > 343) hit('gateMach');
     if (STREAK[d.streak]) add(`${d.streak} gate streak`, STREAK[d.streak]); if (++s.gates === course.gates.length) { s.gates = 0; hit('allGates'); }
   }
 
@@ -73,7 +73,7 @@ export function create(ctx) {
 
   return {
     hit, state: s,
-    update(dt, t) { const f = fl(); if (!f || !ok() || G.mode !== 'fly') { s.last = f?.pro.s ?? 0; s.wasBarrel = false; return; } acrobatics(f, dt, t); places(f, t); sights(f, t); flow('fire', ctx.sam?.live.some(m => !m.lost), dt, .2); flow('draft', !!G.draft, dt, .6); if (!G.draft) { let w = 1e9; for (const o of ctx.others()) w = Math.min(w, o.pos.distanceTo(f.pos)); flow('wing', w < 30, dt, .5); } else held.wing = 0; },
+    update(dt, t) { const f = fl(); if (!f || !ok() || G.mode !== 'fly') { s.last = f?.pro.s ?? 0; return; } acrobatics(f, dt, t); places(f, t); sights(f, t); flow('fire', ctx.sam?.live.some(m => !m.lost), dt, .2); flow('draft', !!G.draft, dt, .6); if (!G.draft) { let w = 1e9; for (const o of ctx.others()) w = Math.min(w, o.pos.distanceTo(f.pos)); flow('wing', w < 30, dt, .5); } else held.wing = 0; },
     event(n, d) {
       const f = fl(), t = net.now(); if (n === 'gate') gate(d, f, t); else if (n === 'pass') hit('pass'); else if (n === 'evade') { if (once('evade', t, 2)) hit('evade'); } else if (n === 'crash' || n === 'eject') { s.crashes++; s.gates = 0; s.turns.length = s.leaps.length = 0; s.low = null; used.clear(); }
       else if (n === 'lap') { hit('lap'); if (!s.crashes) hit('clean'); if (d.time <= d.best + 1e-6 && s.laps) hit('best'); s.laps = (s.laps ?? 0) + 1; s.crashes = 0; } else if (n === 'record') hit('record'); else if (n === 'finish') finish(t);

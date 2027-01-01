@@ -23,9 +23,9 @@ Potrzebny jest Python 3.10+ i internet (silnik Three.js oraz czcionki wczytują 
 - Za trzema szerokimi wodospadami w prawej ścianie kryją się tajne tunele. Są krótsze od rzeki o 460–680 m i dolewają paliwa.
 - Kto wyleci nad kanion, zostaje namierzony przez rakiety. Schowaj się z powrotem między ścianami, a stracą cel.
 - `T` czat, `1`–`4` reakcje, `Tab` rekordy trasy. Rekordy zapisują się w pliku `rekordy-2.json` obok serwera (`rekordy.json` to czasy z dawnego, krótszego toru).
-- `Z` beczka, `F` kolorowy dym, `X` katapulta ze spadochronem.
+- `F` kolorowy dym, `X` katapulta ze spadochronem.
 - `C` zmienia widok: zza maszyny, z kabiny, z daleka. W kabinie prawy przycisk myszy (przy sterowaniu klawiaturą) pozwala się rozglądać, a `V` patrzy do tyłu. Wyświetlacz na szybie pokazuje prędkość, wysokość, następną bramkę i rywali.
-- Popisy dają punkty stylu. Im więcej różnych w jednej serii, tym wyższy mnożnik i więcej paliwa. Przykłady: bramka na żyletkę 250, podwójna beczka 250, slalom 300, wyprzedzenie 300, lot nad pociągiem 400, puszczanie kaczek po rzece 700, unik przed rakietą 800, czyste okrążenie 1000, rekord trasy 2000, komplet bramek 2500. Całą listę ma `tricks.js`.
+- Popisy dają punkty stylu. Im więcej różnych w jednej serii, tym wyższy mnożnik i więcej paliwa. Przykłady: beczka (pełny obrót klawiszem `A` albo `D`) 150, podwójna 250, potrójna 500, bramka na żyletkę 250, slalom 300, wyprzedzenie 300, lot nad pociągiem 400, puszczanie kaczek po rzece 700, unik przed rakietą 800, czyste okrążenie 1000, rekord trasy 2000, komplet bramek 2500. Całą listę ma `tricks.js`.
 
 ## Pliki
 
