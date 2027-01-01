@@ -16,7 +16,7 @@ export class Flight {
   setJet(spec, meta) { this.k = spec ?? { speed: 1, accel: 1, turn: 1, roll: 1 }; const h = meta?.half ?? 6.4, a = meta?.nose ?? 9.5, b = meta?.tail ?? 8.5, t = meta?.tip ?? [6.4, 0, 3]; this.pts = [[0, 0, 0, 1], [0, -.1, a - 1.4, .45], [-h + .25, t[1], -t[2] + .8, .35], [h - .25, t[1], -t[2] + .8, .35], [0, .2, -b + 1.4, .9]]; }
   reset(s, u, y, speed) {
     const o = T.at(s, {}); this.pos.set(o.x + o.rx * u, y, o.z + o.rz * u); this.vel.set(o.tx, 0, o.tz).multiplyScalar(speed); this.up.set(0, 1, 0); this.speed = speed; this.n = 1; this.nCmd = 1; this.ax = this.ay = 0; this.ab = 0; this.roll = this.pitch = 0; this.p = this.pr = this.vx = this.vy = this.alpha = this.beta = 0; this.acc.set(0, 0, 0); this.bank = 0; this.keep = 0; this.hold = this.side = this.turned = this.spin = this.idle = 0; this.rolls ??= 0;
-    this.sub = this.skim = this.dive = 0; this.deep = 0; this.inW = false; this.minV = 120; this.fuel ??= 60; this.dead = 0; this.near = 99; this.scrape = 0; this.over = 0; T.project(this.pos.x, this.pos.z, -1, this.pro); this.orient();
+    this.resets = (this.resets ?? 0) + 1; this.lf = G; this.rud = 0; this.inv = false; this.load = 0; this.sub = this.skim = this.dive = 0; this.deep = 0; this.inW = false; this.minV = 120; this.fuel ??= 60; this.dead = 0; this.near = 99; this.scrape = 0; this.over = 0; T.project(this.pos.x, this.pos.z, -1, this.pro); this.orient();
   }
   /** Start w dowolnym miejscu mapy: pozycja i kierunek lotu. */
   place(pos, dir, speed) { this.reset(0, 0, pos.y, speed); this.pos.copy(pos); this.vel.copy(dir).normalize().multiplyScalar(speed); T.project(pos.x, pos.z, -1, this.pro); this.orient(); }
@@ -27,11 +27,22 @@ export class Flight {
   step(dt, expert, draft, ghost) {
     if (this.secrets && this.secrets.follow(this) === 'veil') this.veil = true;
     const I = this.input, v = this.speed; f.copy(this.vel).divideScalar(v); u.copy(this.up).addScaledVector(f, -this.up.dot(f)).normalize(); r.crossVectors(f, u);
-    const K = this.k, nMax = clamp((v / (46 - 20 * this.sub)) ** 2, 2, 9 - 2 * this.sub) * K.turn, pMax = 3.1 * K.roll; let rollRate; // jak prawdziwy myśliwiec: do 9 g, ok. 180 stopni na sekundę
+    const K = this.k, nMax = clamp((v / (46 - 20 * this.sub)) ** 2, 2, 9 - 2 * this.sub) * K.turn, pMax = (ARENA ? 3.8 : 3.1) * K.roll; let rollRate; // jak prawdziwy myśliwiec: do 9 g, ok. 180 stopni na sekundę
     // drążek: sprężyna krytycznie tłumiona, więc klawisz daje płynny ruch zamiast skoku
     const spring = (x, vx, to, w) => { const e = Math.exp(-w * dt), d = x - to, c = vx + w * d; return [to + (d + c * dt) * e, (vx - w * c * dt) * e]; };
-    [this.ax, this.vx] = spring(this.ax, this.vx, I.x, Math.abs(I.x) > Math.abs(this.ax) ? 6.5 : 8); [this.ay, this.vy] = spring(this.ay, this.vy, I.y, I.hold ? 11 : 7);
-    if (expert) {
+    [this.ax, this.vx] = spring(this.ax, this.vx, I.x, Math.abs(I.x) > Math.abs(this.ax) ? 6.5 : 8); [this.ay, this.vy] = spring(this.ay, this.vy, I.y, I.hold ? ARENA ? 20 : 11 : 7);
+    if (I.aim) {
+      // Celowanie myszą: gracz pokazuje kierunek, a instruktor sam przechyla maszynę, ciągnie i kontruje, aż dziób trafi w celownik.
+      // Małe poprawki robi na płasko, duże w przechyle; gdy cel jest głęboko pod spodem, odwraca maszynę na plecy. A/D przejmuje sam przechył.
+      const aMax = (ARENA ? clamp(v, 105, 172) * (I.brake ? 1.15 : 1) : clamp(v * .84, 58, 122) * (I.brake ? 1.18 : 1)) * K.turn, A = 17 * K.roll; rh.crossVectors(f, UP); const flat = rh.length(); if (flat > .05) rh.divideScalar(flat); else rh.copy(r); uh.crossVectors(rh, f); P.copy(I.aim);
+      if (!expert && !this.cave) { const q0 = v * .9, low = Math.max(0, this.w.height(this.pos.x, this.pos.z), this.w.height(this.pos.x + f.x * q0, this.pos.z + f.z * q0)), sink = -Math.sqrt(aMax * Math.max(0, this.pos.y - low - 4)) / v; if (P.y < sink) { P.y = Math.max(sink, -1); P.normalize(); } } // nurkuje najwyżej tak stromo, żeby zdążyć wyrównać
+      const c = clamp(f.dot(P), -1, 1), ang = Math.acos(c); tmp.copy(P).addScaledVector(f, -c); if (tmp.lengthSq() > 1e-8) tmp.normalize(); else if (c < 0) tmp.copy(u); else tmp.set(0, 0, 0); tmp.multiplyScalar(Math.min(aMax, ang * 2.8 * v)).addScaledVector(uh, G * flat);
+      this.inv = this.inv ? ang > .2 : ang > .5; const lx = tmp.dot(rh), ly = tmp.dot(uh), fl = G * 1.3 * flat; P.copy(rh).multiplyScalar(Math.sign(lx) * Math.max(0, Math.abs(lx) - 7)).addScaledVector(uh, this.inv ? ly : Math.max(ly, fl)); let e = Math.atan2(P.dot(r), P.dot(u)); if (Math.abs(e) > 2.8 && Math.abs(this.p) > .2) e = Math.abs(e) * Math.sign(this.p);
+      const pw = I.x ? I.x * pMax : Math.sign(e) * Math.min(pMax, Math.sqrt(2 * A * Math.abs(e)) * .75, Math.abs(e) * 6.5) * clamp(P.length() / 6, 0, 1); this.p += clamp((pw - this.p) * (1 - Math.exp(-dt * 16)), -A * 1.7 * dt, A * 1.7 * dt); rollRate = this.p; this.bank = null;
+      const k = 1 - Math.exp(-dt * 11); this.lf += (clamp(tmp.dot(u), this.inv ? 0 : -42, aMax + G) - this.lf) * k; this.rud += (clamp(tmp.dot(r), -13, 13) - this.rud) * k; this.load = Math.abs(this.lf); acc.copy(u).multiplyScalar(this.lf).addScaledVector(r, this.rud + I.yaw * 12);
+      let keep = 0; if (!ARENA && !this.cave && !this.over) { const q = T.project(this.pos.x + this.vel.x * 1.4, this.pos.z + this.vel.z * 1.4, this.pro.i, AHEAD, 70), b = Math.sign(q.u); keep = -b * clamp((Math.abs(q.u) - room(q.s, b) + 32) * .8, 0, 26); } this.keep += (keep - this.keep) * (1 - Math.exp(-dt * 4)); acc.addScaledVector(rh, this.keep);
+      this.n += (clamp(this.lf / G * (ARENA ? .46 : .74) + (ARENA ? .54 : .26), -9, 9.4) - this.n) * (1 - Math.exp(-dt * 12)); this.ax = clamp(this.p / pMax, -1, 1); this.ay = clamp((this.lf - G) / aMax, -1, 1); this.vx = this.vy = 0;
+    } else if (expert) {
       const want = this.ax * pMax; this.p += (want - this.p) * (1 - Math.exp(-dt * 4)); rollRate = this.p; this.bank = null;
       const nT = this.ay >= 0 ? 1 + this.ay * (nMax - 1) : 1 + this.ay * 4; this.n += (clamp(nT * (Math.abs(this.ay) < .03 ? clamp(u.y, .2, 1) : 1), -3, nMax) - this.n) * (1 - Math.exp(-dt * 4.5)); acc.copy(u).multiplyScalar(this.n * G).addScaledVector(r, I.yaw * 14);
     } else if (I.hold) {
@@ -44,14 +55,14 @@ export class Flight {
         if (this.bank === this.bank && Math.abs(f.y) < .55 && Math.abs(this.ay) < .5) { let d = this.bank - cur; d -= 2 * Math.PI * Math.round(d / (2 * Math.PI)); pw = clamp(d * 5, -1.6, 1.6); } else if (Math.abs(f.y) >= .55) this.bank = NaN; }
       this.p += clamp((pw - this.p) * (1 - Math.exp(-dt * 18)), -A * 1.7 * dt, A * 1.7 * dt); rollRate = this.p;
       // ruch zadany: bez drążka tor jest prosty, a sam przechył daje łagodny skręt; drążek dokłada siłę wzdłuż pionu kabiny
-      const s = Math.sin(cur), side = Math.abs(u.y), pull = this.ay * clamp(v * .84, 58, 122) * (I.brake ? 1.18 : 1) * (1 - .38 * clamp((side - .8) / .15, 0, 1)) * K.turn / G, // W i S skręcają tak samo mocno; hamulec i mała prędkość zacieśniają zakręt, a w locie poziomym ruch góra-dół jest spokojniejszy
-        rise = clamp((side - .26) / .48, 0, 1); // w dużym przechyle skręt jest płaski: maszyna nie ucieka w górę ani w dół
-      acc.copy(rh).multiplyScalar(s * 11 * (1 - Math.abs(this.ay)) * flat); tmp.copy(u).multiplyScalar(pull * G); tmp.y *= rise; acc.add(tmp);
-      const trim = Math.abs(gam) < .32 ? Math.max(1 - Math.abs(this.ay) / .12, 1 - rise) : 0; if (trim > 0) acc.addScaledVector(uh, clamp(-gam * 1.1 * v, -15, 15) * trim); // mały kąt wznoszenia sam wygasa, duży zostaje
+      const s = Math.sin(cur), side = Math.abs(u.y), pull = this.ay * (ARENA ? clamp(v, 105, 172) * (I.brake ? 1.15 : 1) : clamp(v * .84, 58, 122) * (I.brake ? 1.18 : 1) * (1 - .38 * clamp((side - .8) / .15, 0, 1))) * K.turn / G, // W i S skręcają tak samo mocno; hamulec i mała prędkość zacieśniają zakręt, a w locie poziomym ruch góra-dół jest spokojniejszy
+        rise = ARENA ? 1 : clamp((side - .26) / .48, 0, 1); // w dużym przechyle skręt jest płaski: maszyna nie ucieka w górę ani w dół
+      this.load = Math.abs(pull * this.ay) * G; acc.copy(rh).multiplyScalar(s * (ARENA ? 4 : 11) * (1 - Math.abs(this.ay)) * flat); tmp.copy(u).multiplyScalar(pull * G); tmp.y *= rise; acc.add(tmp);
+      const trim = Math.abs(gam) < (ARENA ? .04 : .32) ? Math.max(1 - Math.abs(this.ay) / .12, 1 - rise) : 0; if (trim > 0) acc.addScaledVector(uh, clamp(-gam * 1.1 * v, -15, 15) * trim); // mały kąt wznoszenia sam wygasa, duży zostaje
       // pomoc przy ziemi: łagodne opadanie zostanie zatrzymane, ale prawdziwe nurkowanie z drążkiem kończy się zderzeniem
       if (!this.cave) { const q0 = v * .9, low = Math.max(0, this.w.height(this.pos.x, this.pos.z), this.w.height(this.pos.x + f.x * q0, this.pos.z + f.z * q0)), sink = Math.max(0, -this.vel.y), need = sink * sink / (2 * Math.max(2, this.pos.y - low - 4)); if (need > 7) acc.y += Math.min(need * 1.1, 44) * (acc.y < -14 ? .25 : 1); }
       let keep = 0; if (!ARENA && !this.cave && !this.over) { const q = T.project(this.pos.x + this.vel.x * 1.4, this.pos.z + this.vel.z * 1.4, this.pro.i, AHEAD, 70), b = Math.sign(q.u); keep = -b * clamp((Math.abs(q.u) - room(q.s, b) + 32) * .8, 0, 26); } this.keep += (keep - this.keep) * (1 - Math.exp(-dt * 4)); acc.addScaledVector(rh, this.keep * (1 - .8 * Math.abs(this.ay)) + I.yaw * 9);
-      acc.y += G; this.n += (clamp(acc.dot(u) / G * .74 + .26, -9, 9.4) - this.n) * (1 - Math.exp(-dt * 12));
+      acc.y += G; this.n += (clamp(acc.dot(u) / G * (ARENA ? .46 : .74) + (ARENA ? .54 : .26), -9, 9.4) - this.n) * (1 - Math.exp(-dt * 12));
     } else {
       // mysz i autopilot: komputer pokładowy jak w prawdziwym myśliwcu: drążek obraca maszynę, a puszczony drążek trzyma przechył bez kiwania.
       // Siła nośna sama dobiera się tak, żeby lot w zakręcie był równy; drążek na siebie w przechyle zacieśnia zakręt.
@@ -76,7 +87,7 @@ export class Flight {
     this.roll += (rollRate / pMax - this.roll) * Math.min(1, dt * 10); this.pitch += ((this.n - 1) / 8 - this.pitch) * Math.min(1, dt * 8);
     // ciąg i opór
     const abOn = I.ab > .3 && this.fuel > 0 && !I.brake; this.ab = abOn ? 1 : 0; if (abOn) this.fuel = Math.max(0, this.fuel - dt * 14); if (!this.fuel && I.ab > .3) this.dry = .4; this.dry = Math.max(0, (this.dry ?? 0) - dt); if (this.dry) this.ab = 0;
-    const T1 = (this.ab ? 60 : 30) * K.accel, thrust = I.brake ? 4 : T1, vm = (this.ab ? AB_MAX : CRUISE) * K.speed, base = T1 / (vm * vm); let drag = (base * (1 - draft * .16) + (I.brake ? .00105 : 0)) * v * v + Math.max(0, this.n * this.n - 4) * .10;
+    const T1 = (this.ab ? 60 : 30) * K.accel, thrust = I.brake ? 4 : this.ab ? T1 : T1 * (I.thr ?? 1), vm = (this.ab ? AB_MAX : CRUISE) * K.speed, base = T1 / (vm * vm); let drag = (base * (1 - draft * .16) + (I.brake ? .00105 : 0)) * v * v + Math.max(0, this.n * this.n - 4) * .10;
     if (this.over > 0) drag += 16;
     // nurkowanie: im stromiej w dół, tym mocniej maszyna się rozpędza; wyprowadzenie oddaje część prędkości
     this.dive += (clamp((-f.y - .12) / .55, 0, 1) - this.dive) * (1 - Math.exp(-dt * 6)); drag -= clamp(-f.y, -.3, 1) * 26 * (1 - this.sub);

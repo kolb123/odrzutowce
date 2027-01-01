@@ -164,7 +164,8 @@ class Socket:
 
 # ---- mapa z polami: walka w powietrzu -------------------------------------------------
 GUN_DAMAGE, GUN_RANGE = 4, 1900.0
-MISSILES, RELOAD = 2, 120.0       # dwie rakiety, każda wraca po 2 minutach
+MISSILES, RELOAD = 2, 30.0        # dwie rakiety, każda wraca po 30 s
+FLARES, FLARE_RELOAD = 3, 20.0    # trzy wyrzuty flar, każdy wraca po 20 s
 SAFE, BOT_DOWN = 4.0, 5.0         # s ochrony po starcie; s do powrotu zestrzelonego bota
 BOT_NAMES = ["Bot Spark", "Bot Eaglet", "Bot Eagle", "Bot Kite", "Bot Hawk", "Bot Kestrel", "Bot Falcon"]
 
@@ -191,7 +192,9 @@ class Fighter:
     """Stan walki wspólny dla gracza i bota."""
     def arm(self):
         self.hp, self.kills, self.deaths, self.alive, self.safe, self.hurt_by, self.hurt_at, self.healed = 100.0, 0, 0, False, 0.0, None, -99.0, 0.0
-        self.slots, self.gun = [0.0] * MISSILES, Bucket(12, .046)
+        self.slots, self.flares, self.gun = [0.0] * MISSILES, [0.0] * FLARES, Bucket(12, .046)
+
+    def ammo(self, t): return {"t": "ammo", "slots": [round(max(0.0, r - t), 1) for r in self.slots], "flares": [round(max(0.0, r - t), 1) for r in self.flares]}
 
     def pos(self): return self.state[:3] if self.state else None
     def vel(self): return self.state[3:6] if self.state else (0, 0, 0)
@@ -388,7 +391,7 @@ class Bot(Fighter):
         if self.p[1] < 135 + (620 * arc if self.d[1] < 0 else 0): want = unit((self.d[0] / flat, .45, self.d[2] / flat)); save = True   # prosto do góry, bez skręcania
         elif self.p[1] > 1500 - (620 * arc if self.d[1] > 0 else 0): want = unit((self.d[0] / flat, -.3, self.d[2] / flat))
         # obrót toru lotu z bezwładnością
-        c = max(-1.0, min(1.0, dot(self.d, want))); ang = math.acos(c); ax = cross(self.d, want); l = math.sqrt(dot(ax, ax)); rate = min(ang * 2.3, .68 if save else (.37 + .13 * self.skill) * (1.08 if t < self.evade else 1)); goal = tuple(x / l * rate for x in ax) if l > 1e-5 else (0, 0, 0)
+        c = max(-1.0, min(1.0, dot(self.d, want))); ang = math.acos(c); ax = cross(self.d, want); l = math.sqrt(dot(ax, ax)); rate = min(ang * 2.3, .68 if save else (.42 + .15 * self.skill) * (1.08 if t < self.evade else 1)); goal = tuple(x / l * rate for x in ax) if l > 1e-5 else (0, 0, 0)
         k = 1 - math.exp(-dt * 5.5); self.w = add(self.w, add(goal, self.w, -1), k); d0 = self.d; self.d = unit(add(self.d, cross(self.w, self.d), dt)); self.v += ((278 if fast else 232) - self.v) * (1 - math.exp(-dt * .6))
         self.acc = tuple((a - b) / dt * self.v for a, b in zip(self.d, d0)); lift = add(self.acc, (0, 9.81, 0)); lift = add(lift, self.d, -dot(lift, self.d)); self.u = unit(add(self.u, add(unit(lift), self.u, -1), 1 - math.exp(-dt * 3.4))); self.u = unit(add(self.u, self.d, -dot(self.u, self.d)))
         self.p = add(self.p, self.d, self.v * dt); self.pack(t)
@@ -424,7 +427,7 @@ class Arena(Game):
 
     def launch(self, by, to, pos, vel, t):
         m = {"id": self.shots, "by": by, "to": to, "at": t}; self.shots += 1
-        m["eta"] = t + 1 + math.dist(pos, to.pos()) / 520; self.flying[m["id"]] = m
+        m["eta"] = t + 1 + math.dist(pos, to.pos()) / 530; m["flare"] = t + (m["eta"] - t) * random.uniform(.45, .7) if hasattr(to, "bot") and random.random() < .4 else None; self.flying[m["id"]] = m
         self.cast({"t": "msl", "id": m["id"], "by": by.id, "to": to.id, "p": [round(x, 1) for x in pos], "v": [round(x, 1) for x in vel]})
 
     def land(self, m, hit, t):
@@ -449,7 +452,11 @@ class Arena(Game):
             slot = next((i for i, r in enumerate(p.slots) if t >= r), None)
             if slot is None or not p.alive or not e or e is p or not e.alive or not p.state or not e.state or not all(isinstance(q, list) and len(q) == 3 and all(number(x) for x in q) for q in (pos, vel)): return
             if math.dist(pos, p.pos()) > 400 or math.dist(p.pos(), e.pos()) > 5000: return
-            p.slots[slot] = t + RELOAD; p.safe = 0.0; p.sock.send({"t": "ammo", "slots": [round(max(0.0, r - t), 1) for r in p.slots]}); self.launch(p, e, pos, vel, t)
+            p.slots[slot] = t + RELOAD; p.safe = 0.0; p.sock.send(p.ammo(t)); self.launch(p, e, pos, vel, t)
+        elif kind == "flare":
+            i = next((i for i, r in enumerate(p.flares) if t >= r), None)
+            if i is None or not p.alive: return
+            p.flares[i] = t + FLARE_RELOAD; p.sock.send(p.ammo(t)); self.cast({"t": "flr", "id": p.id})
         elif kind == "mres":
             f = self.flying.get(m.get("id"))
             if f and p is (f["by"] if hasattr(f["to"], "bot") else f["to"]) and t - f["at"] > .25: self.land(f, m.get("hit") is True, t)
@@ -468,6 +475,7 @@ class Arena(Game):
             while len(self.foes) > self.bots: self.foes.pop(); self.stale = True
             for b in self.foes: b.step(self, t, dt)
             for m in list(self.flying.values()):
+                if m["flare"] and t > m["flare"]: m["flare"] = None; self.cast({"t": "flr", "id": m["to"].id})   # bot broni się flarami
                 if hasattr(m["by"], "bot") and hasattr(m["to"], "bot"):
                     if t > m["eta"]: self.land(m, random.random() < .55, t)
                 elif t - m["at"] > 13: self.land(m, False, t)

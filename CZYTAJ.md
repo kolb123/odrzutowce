@@ -27,12 +27,22 @@ Potrzebny jest Python 3.10+ i internet (silnik Three.js oraz czcionki wczytują 
 - `C` zmienia widok: zza maszyny, z kabiny, z daleka. W kabinie prawy przycisk myszy (przy sterowaniu klawiaturą) pozwala się rozglądać, a `V` patrzy do tyłu. Wyświetlacz na szybie pokazuje prędkość, wysokość, następną bramkę i rywali.
 - Popisy dają punkty stylu. Im więcej różnych w jednej serii, tym wyższy mnożnik i więcej paliwa. Przykłady: beczka (pełny obrót klawiszem `A` albo `D`) 150, podwójna 250, potrójna 500, bramka na żyletkę 250, slalom 300, wyprzedzenie 300, lot nad pociągiem 400, puszczanie kaczek po rzece 700, unik przed rakietą 800, czyste okrążenie 1000, rekord trasy 2000, komplet bramek 2500. Całą listę ma `tricks.js`.
 
+## Sterowanie „War Thunder”
+
+W menu **Controls** wybierz **War Thunder**. Myszą pokazujesz kierunek (żółte kółko), a samolot sam się przechyla i tam leci. Działa na obu mapach.
+
+- `W`/`S` przepustnica, a `W` przytrzymane przy 100% (albo `Shift`) włącza dopalacz. `A`/`D` przechył, `Q`/`E` ster kierunku, `Spacja` albo `H` hamulec.
+- `C` przytrzymane: rozglądanie się, `V`: widok, `Z` przytrzymane: przybliżenie, `Alt`: pokazuje kursor (kliknięcie w grę chowa go znowu).
+- Czułość myszy ustawia suwak pod wyborem sterowania.
+- Przepustnica nie jest pod `Ctrl`, bo `Ctrl+W` zamyka kartę przeglądarki.
+
 ## Druga mapa: pola (walka w powietrzu)
 
 - W menu wybierz **Green fields** albo otwórz adres z `?map=fields`. To osobny pokój: gracze z kanionu i z pól się nie widzą.
 - Lewy przycisk myszy albo `J`: karabin bez limitu amunicji. Żółte kółko pokazuje, gdzie celować, żeby trafić lecącego przeciwnika.
-- Prawy przycisk albo `K`: rakieta. Najpierw utrzymaj cel przed sobą, aż pojawi się LOCKED. Masz dwie, każda wraca po 2 minutach.
-- `R`: następny cel. Gdy leci w Ciebie rakieta, skręcaj jak najmocniej.
+- Prawy przycisk albo `K`: rakieta. Najpierw utrzymaj cel przed sobą, aż pojawi się LOCKED. Masz dwie, każda wraca po 30 s.
+- `F`: flary, które mylą nadlatujące rakiety. Masz trzy wyrzuty, każdy wraca po 20 s. Kolorowy dym jest na tej mapie pod `G`.
+- `R`: następny cel. Gdy leci w Ciebie rakieta, wyrzuć flary albo skręcaj jak najmocniej.
 - Boty (0–7) ustawia się w prawym dolnym rogu. Po 10 s bez trafień samolot powoli się naprawia.
 
 ## Pliki
