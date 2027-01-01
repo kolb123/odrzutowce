@@ -22,13 +22,14 @@ Potrzebny jest Python 3.10+ i internet (silnik Three.js oraz czcionki wczytują 
 - Kto wyleci nad kanion, zostaje namierzony przez rakiety. Schowaj się z powrotem między ścianami, a stracą cel.
 - `T` czat, `1`–`4` reakcje, `Tab` rekordy trasy. Rekordy zapisują się w pliku `rekordy.json` obok serwera.
 - `Z` beczka, `F` kolorowy dym, `X` katapulta ze spadochronem.
-- Popisy (ślizg, nurek, bramki, lot przy skałach, beczki) dają punkty stylu. Im więcej różnych w jednej serii, tym wyższy mnożnik i więcej paliwa.
+- `C` zmienia widok: zza maszyny, z kabiny, z daleka. W kabinie prawy przycisk myszy (przy sterowaniu klawiaturą) pozwala się rozglądać, a `V` patrzy do tyłu. Wyświetlacz na szybie pokazuje prędkość, wysokość, następną bramkę i rywali.
+- Popisy dają punkty stylu. Im więcej różnych w jednej serii, tym wyższy mnożnik i więcej paliwa. Przykłady: bramka na żyletkę 250, podwójna beczka 250, slalom 300, wyprzedzenie 300, lot nad pociągiem 400, puszczanie kaczek po rzece 700, unik przed rakietą 800, czyste okrążenie 1000, rekord trasy 2000, komplet bramek 2500. Całą listę ma `tricks.js`.
 
 ## Pliki
 
 - `server.py`: serwer, zasady wyścigu, przekazywanie pozycji
 - `public/js/terrain.js`: tor, kolejność przeszkód (`PLAN`) i kształt kanionu; `world.js`: skały, niebo, woda, rośliny; `obstacles.js`: przeszkody
-- `public/js/flight.js`: model lotu; `jet.js`: odrzutowce (lista `JETS`); `crash.js`: wraki i cząstki; `blast.js`: kula ognia i fala uderzeniowa; `death.js`: efekt rozbicia na ekranie; `flame.js`: dopalacz; `secret.js`, `secret-path.js`: tajne tunele; `sam.js`: rakiety; `water.js`: bryzgi i kanistry; `eject.js`: katapulta; `audio-extra.js`: dźwięki wody, nurkowania i pilota; `main.js`: gra, kamera, HUD; `post.js`: rozmycie ruchu i pył
+- `public/js/flight.js`: model lotu; `jet.js`: odrzutowce (lista `JETS`); `crash.js`: wraki i cząstki; `blast.js`: kula ognia i fala uderzeniowa; `death.js`: efekt rozbicia na ekranie; `flame.js`: dopalacz; `secret.js`, `secret-path.js`: tajne tunele; `sam.js`: rakiety; `tricks.js`: punkty za popisy; `river.js`: rzeka; `cockpit.js`, `cockpit-displays.js`: kabina i jej ekrany; `water.js`: bryzgi i kanistry; `eject.js`: katapulta; `audio-extra.js`: dźwięki wody, nurkowania i pilota; `main.js`: gra, kamera, HUD; `post.js`: rozmycie ruchu i pył
 - `public/js/extras.js`, `social.js`: miejsca na dodatkowe moduły, podział pracy jest w `PROMPTY.md`
 - `tools/jets.py`, `jetkit.py`, `bake_jet.py`: skrypty Blendera, które modelują odrzutowce i malują tekstury; `prep_*.py`: skrypty, które z materiałów Poly Haven zrobiły lekkie pliki gry
 

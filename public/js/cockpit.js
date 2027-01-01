@@ -8,7 +8,7 @@ import { HALF, SIZE, SUN, rng } from './world.js';
 import { Displays, HUD_K } from './cockpit-displays.js';
 
 const V3 = THREE.Vector3, v3 = (x, y, z) => new V3(x, y, z), clamp = (x, a, b) => Math.min(b, Math.max(a, x)), Q1 = new THREE.Quaternion(), Q2 = new THREE.Quaternion(), E1 = new THREE.Euler(), A = v3(0, 0, 0), B = v3(0, 0, 0);
-const CSS = '#hud.cab #gauge,#hud.cab #map,#hud.cab #gate,#hud.cab #fpm{display:none}#hud.cab #turn{top:auto!important;bottom:38%}';
+const CSS = '#hud.cab #gauge,#hud.cab #map,#hud.cab #gate,#hud.cab #fpm{display:none}#hud.cab #turn{top:auto!important;bottom:38%}#hud.cab #sam p{top:12%}';
 
 export class Cockpit extends Pass {
   constructor(world, hud) {

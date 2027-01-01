@@ -4,7 +4,8 @@ import { track as T, rng } from './terrain.js';
 
 export const HUD_K = .34; // tangens połowy kąta widzenia wyświetlacza na szybie
 const V3 = THREE.Vector3, A = new V3(), B = new V3(), F = '"Saira Condensed", "Arial Narrow", sans-serif', G = '#46ff7e', DIM = 'rgba(70,255,126,.55)', clamp = (x, a, b) => Math.min(b, Math.max(a, x)), D2 = 180 / Math.PI;
-const canvas = (w, h = w) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c.getContext('2d'); };
+// willReadFrequently: płótno w pamięci procesora. Bez tego wysyłanie HUD-u co klatkę zabierało 15 kl./s.
+const canvas = (w, h = w) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c.getContext('2d', { willReadFrequently: true }); };
 const texture = (x, srgb = true) => { const t = new THREE.CanvasTexture(x.canvas); if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; };
 
 export class Displays {

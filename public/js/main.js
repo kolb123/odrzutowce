@@ -42,7 +42,7 @@ function resize() { const w = innerWidth, h = innerHeight, d = Math.min(devicePi
 addEventListener('resize', resize);
 /** Grafika automatyczna: najpierw zmniejsza rozdzielczość obrazu, dopiero potem jakość. Gdy to nic nie daje (np. ekran 50 Hz), wraca do pełnej. */
 function tune(f) {
-  const now = performance.now() / 1000; if (f < 55 && !res.lock) { if (res.i < SCALE.length - 1) { if (!res.i) res.base = f; res.i++; res.up = now + res.wait; resize(); return; } if (f < res.base * 1.08) { res.i = 0; res.lock = true; resize(); } }
+  const now = performance.now() / 1000; if (f < 55 && !res.lock) { if (res.i < SCALE.length - 1) { res.base = res.i ? Math.min(res.base, f) : f; res.i++; res.up = now + res.wait; resize(); return; } if (f < res.base * 1.08) { res.i = 0; res.lock = true; resize(); } }
   else if (f > 58 && res.i && now > res.up) { res.i--; res.wait = Math.min(180, res.wait * 2); res.up = now + res.wait; resize(); return; }
   if (f < 44 && quality > 0) setQuality(quality - 1);
 }

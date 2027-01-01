@@ -32,17 +32,22 @@ export class JetFactory {
     const parts = {}; g.scene.updateMatrixWorld(true); g.scene.traverse(o => { if (!o.isMesh) return; o.geometry.applyMatrix4(o.matrixWorld); const multi = o.parent !== g.scene, base = (multi ? o.parent.name : o.name).replace(/\.?\d+$/, ''), dark = multi && o.material.name === 'dark'; if (base === 'low' && dark) return; parts[dark ? 'dark' + base : base] = o.geometry; }); // drugi materiał kadłuba to wnętrza wlotów
     const T = this.types[i] = { i, id, meta, map, nrm, orm, parts, spec: JETS[i] }; T.chunks = splitHull(parts.low, meta); this.onType?.(i); return T;
   }
-  hullMaterial(T, accent, debris) {
+  hullMaterial(T, accent, debris, power = { value: 0 }) { const nzl = { value: new THREE.Vector4(...T.meta.noz[0]) };
     const m = new THREE.MeshStandardMaterial({ map: T.map, normalMap: T.nrm, aoMap: T.orm, roughnessMap: T.orm, metalnessMap: T.orm, roughness: 1, metalness: 1, envMapIntensity: .95, side: debris ? THREE.DoubleSide : THREE.FrontSide }); m.normalScale.set(1.15, -1.15); const burn = { value: 0 }; m.userData = { accent, burn }; if (debris) m.defines.DEBRIS = 1;
-    return this.world.patch(m, function hullx(sh) { sh.uniforms.accent = accent; sh.uniforms.burn = burn;
-      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vOb;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvOb = position;');
-      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 accent; uniform float burn; varying vec3 vOb;')
+    return this.world.patch(m, function hullx(sh) { sh.uniforms.accent = accent; sh.uniforms.burn = burn; sh.uniforms.nzl = nzl; sh.uniforms.power = power;
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vOb, vOn;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvOb = position; vOn = normal;');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 accent; uniform vec4 nzl; uniform float burn, power; varying vec3 vOb, vOn;')
         .replace('#include <map_fragment>', '#include <map_fragment>\nvec4 nT = texture2D(normalMap, vNormalMapUv); float lm = dot(diffuseColor.rgb, vec3(.33)); diffuseColor.rgb = mix(diffuseColor.rgb, mix(accent, vec3(dot(accent, vec3(.33))), .10) * clamp(.42 + lm * 1.9, .3, 1.), nT.b);')
         .replace('#include <normal_fragment_maps>', 'vec3 mapN = vec3(nT.xy * 2. - 1., 0.); mapN.z = sqrt(max(0., 1. - dot(mapN.xy, mapN.xy))); mapN.xy *= normalScale; normal = normalize(tbn * mapN);')
         .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
           #ifdef DEBRIS
             float sc = smoothstep(.30, .72, texture2D(tNoise, vOb.xz * .23 + vOb.y * .11).r + burn * .5 - .25); if (!gl_FrontFacing) sc = 1.; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.012, .010, .009) + .03 * texture2D(tNoise, vOb.xz * .9).g, sc * .93); roughnessFactor = mix(roughnessFactor, .92, sc);
             float ho = gl_FrontFacing ? smoothstep(.60, .78, texture2D(tNoise, vOb.zx * .31 + vOb.y * .2).r) * .55 : 1.; totalEmissiveRadiance += vec3(5.5, 1.25, .16) * ho * pow(max(0., 1. - burn), 1.6); // rozżarzone rozdarcia stygną
+          #else
+            { vec2 q = vec2(abs(vOb.x) - abs(nzl.x), vOb.y - nzl.y); q.x *= vOb.x < 0. ? -1. : 1.; float r = length(q), d = nzl.z - vOb.z, in_ = step(-.15, d) * step(d, 2.4) * step(r, nzl.w * 1.35) * smoothstep(-.05, -.4, dot(normalize(vOn).xy, q / max(r, .01))); // ścianki dyszy: osmalone i oświetlone żarem turbiny
+              diffuseColor.rgb *= 1. - .62 * in_; totalEmissiveRadiance += in_ * mix(vec3(1.25, .30, .045), vec3(5., 2.1, .6), power) * (.10 + smoothstep(.1, 1.3, d));
+              float cap = smoothstep(.6, .9, normalize(vOn).z) * step(.12, d) * step(d, 2.4) * step(r, nzl.w * 1.2), R = r / nzl.w, an = atan(q.y, q.x), nn = texture2D(tNoise, q * .9).r, ring = exp(-pow((R - .34) * 11., 2.)) + exp(-pow((R - .68) * 11., 2.)) * .85, spoke = pow(.5 + .5 * cos(an * 12.), 14.) * smoothstep(.18, .3, R), hub = smoothstep(.20, .13, R); // model ma tu płaską zaślepkę: rysujemy na niej żar turbiny
+              diffuseColor.rgb *= 1. - .93 * cap; totalEmissiveRadiance += cap * mix(vec3(1.5, .33, .05) * (.30 + ring * 1.25 + spoke * .45 + nn * .5), vec3(4.6, 1.9, .5) * (.5 + ring + nn * .6), power) * (1. - hub * .8); }
           #endif`)
         .replace('#include <dithering_fragment>', '#include <dithering_fragment>\ngl_FragColor.a = 0.;'); });
   }
@@ -58,7 +63,7 @@ class Jet {
   }
   setKind(kind) {
     const F = this.F, T = F.types[kind] ?? F.types.find(Boolean); this.want = kind; if (!F.types[kind]) F.type(kind, false).then(() => { if (this.want === kind && !this.gone) this.setKind(kind); }, () => {}); if (this.T === T) return; this.T = T; this.clearBody();
-    const B = this.body = new THREE.Group(), hull = this.hull = F.hullMaterial(T, this.accent), [gx, gy, , gr] = T.meta.noz[0], M = { ...F.mats, hull, glow: this.burn = nozzleMaterial(this.fl, [gx, gy, gr]) }; this.detail = new THREE.Group(); this.fine = new THREE.Group(); this.movers = [];
+    const B = this.body = new THREE.Group(), hull = this.hull = F.hullMaterial(T, this.accent, false, this.fl.power), [gx, gy, , gr] = T.meta.noz[0], M = { ...F.mats, hull, glow: this.burn = nozzleMaterial(this.fl, [gx, gy, gr]) }; this.detail = new THREE.Group(); this.fine = new THREE.Group(); this.movers = [];
     const add = (geo, mat, to, cast = true) => { const m = new THREE.Mesh(geo, mat); m.castShadow = cast; m.receiveShadow = false; to.add(m); return m; };
     for (const [n, geo] of Object.entries(T.parts)) {
       if (n === 'low') { this.far = add(geo, hull, B); this.far.visible = false; } else if (n.startsWith('mv_')) { const h = T.meta.hinges[n.slice(3)]; if (!h) continue; const a = v3(h[0], h[2], -h[1]), b = v3(h[3], h[5], -h[4]), ax = b.sub(a).normalize(); if ((Math.abs(ax.y) > .7 ? ax.y : ax.x) < 0) ax.negate(); const p = new THREE.Group(), m = add(geo, hull, p); p.position.copy(a); m.position.copy(a).negate(); this.detail.add(p); this.movers.push({ p, ax, n: n.slice(3), a: 0 }); }
