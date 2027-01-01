@@ -16,7 +16,7 @@ Potrzebny jest Python 3.10+ i internet (silnik Three.js oraz czcionki wczytują 
 
 - Przelot między pylonami bramki dodaje paliwa do dopalacza. Lot tuż przy skale i w strumieniu za rywalem też.
 - Cztery maszyny do wyboru w menu: Jastrząb, Husarz, Wicher i Grom. Różnią się lekko prędkością, zwrotnością i przyspieszeniem.
-- `A`/`D` przechyla maszynę, a po puszczeniu klawisza przechył zostaje: im większy, tym ciaśniejszy zakręt. Przeciwny klawisz wyrównuje lot. `W` w przechyle dodatkowo zacieśnia zakręt. Myszą i padem przechył zadaje się wprost.
+- Sterowanie jak w symulatorach: `A`/`D` obraca maszynę bez ograniczeń (przytrzymaj, a zrobi beczkę), a po puszczeniu klawisza zostaje ona w tej pozycji, także do góry nogami. `W`/`S` działa względem kabiny: w przechyle w prawo `W` skręca ostro w prawo, a `S` odpycha w lewo. Myszą przechył zadaje się wprost.
 - Okrążenie ma ok. 28 km i trwa ok. 2 minut.
 - Hamulec zacieśnia zakręt. Lekkie otarcie o skałę wybacza, mocne uderzenie rozbija maszynę; ujęcie katastrofy pominiesz spacją.
 - Rzeka: lecąc tuż nad nią, ślizgasz się po tafli. Muśnięcie wody skrzydłem jest bezpieczne, ale całkowite zanurzenie rozbija maszynę. Kanistry paliwa pływają na powierzchni i zdradza je słup światła.

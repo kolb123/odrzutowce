@@ -63,3 +63,5 @@ h2{margin:0 0 10px;font:900 44px/1 var(--head)}table{width:100%;border-collapse:
 @media(max-width:900px),(max-height:640px){#place{font-size:54px}#pos{left:16px;top:12px}#time{font-size:30px}#board{width:170px;right:12px;top:12px}#board li{font-size:13px}#map{width:120px;height:120px}#gauge{width:220px}#spd b{font-size:52px}#lobby{right:12px;bottom:12px;width:200px}#count{font-size:110px}h1{font-size:48px}#go kbd{display:none}#lobby strong{font-size:14px}}
 @media(prefers-reduced-motion:reduce){#note{transition:none}}
 @media(max-height:800px){#menu{padding-block:12px;gap:10px}h1{font-size:44px}header p{margin-top:3px;font-size:16px}#form{padding:14px 16px;gap:9px}#form input:not([type=checkbox]),#form select,#colors button{height:38px}#fly{height:48px}.chk small{display:none}#jname{font-size:26px}#online:empty{display:none}}
+
+#gpu{margin:0;padding:9px 12px;border-radius:6px;background:rgba(255,176,46,.16);border-left:4px solid #ffb02e;font-size:14px;line-height:1.4}#gpu[hidden]{display:none}

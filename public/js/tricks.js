@@ -23,7 +23,7 @@ export function create(ctx) {
   const { G, ST, T, course, me, net } = ctx, fl = () => ctx.flight, el = (t, p = {}, ...k) => { const e = Object.assign(document.createElement(t), p); e.append(...k); return e; };
   document.head.append(el('style', { textContent: CSS })); const list = el('ol', { id: 'tricks' }); ctx.hud.append(list);
   const used = new Map(), held = {}, seen = new Map(), s = { barrels: 0, barrelAt: -9, wasBarrel: false, turns: [], side: 0, leaps: [], low: null, cand: 0, near: 99, gates: 0, crashes: 0, last: 0, races: 0 };
-  const parts = () => ctx.scene.getObjectByName('atrakcje')?.userData.parts ?? [], part = n => parts().find(p => p.constructor.name === n && !p.off);
+  let show = null; const parts = () => (show ??= ctx.scene.getObjectByName('atrakcje') ?? null)?.userData.parts ?? [], part = n => parts().find(p => p.constructor.name === n && !p.off);
   const ok = () => ctx.flying() && !G.dead && (G.mode === 'fly' || G.mode === 'auto');
 
   /** Jednorazowy popis; powtarzany w tej samej serii daje coraz mniej. */
@@ -38,8 +38,8 @@ export function create(ctx) {
 
   function acrobatics(f, dt, t) {
     F.copy(f.vel).divideScalar(f.speed); const roll = f.vb ? 1 : 0;
-    if (roll && (!s.wasBarrel || f.vt < s.vt)) { s.barrels = t - s.barrelAt < 3.1 ? s.barrels + 1 : 1; s.barrelAt = t; if (s.barrels === 2) hit('barrel2'); if (s.barrels >= 3) hit('barrel3'); } s.wasBarrel = !!roll; s.vt = f.vt;
-    flow('back', !roll && f.up.y < -.5, dt); flow('edge', !roll && Math.abs(f.up.y) < .14 && f.n < 6.8, dt); flow('heavy', f.n > 7.4, dt, .5); flow('mach', f.speed > 343, dt, 1);
+    const spun = f.rolls !== (s.rolls ?? f.rolls); s.rolls = f.rolls; if (spun) ctx.style('Barrel roll', 150); if (spun || (roll && (!s.wasBarrel || f.vt < s.vt))) { s.barrels = t - s.barrelAt < 3.1 ? s.barrels + 1 : 1; s.barrelAt = t; if (s.barrels === 2) hit('barrel2'); if (s.barrels >= 3) hit('barrel3'); } s.wasBarrel = !!roll; s.vt = f.vt;
+    flow('back', !roll && f.up.y < -.5, dt); flow('edge', !roll && Math.abs(f.up.y) < .25 && f.n < 3, dt); flow('heavy', f.n > 7.4, dt, .5); flow('mach', f.speed > 343, dt, 1);
     const side = f.ax > .6 ? 1 : f.ax < -.6 ? -1 : 0; if (side && side !== s.side) { s.side = side; s.turns = s.turns.filter(q => t - q < 5); s.turns.push(t); if (s.turns.length >= 4) { s.turns.length = 0; hit('slalom'); } }
     s.wet = f.skim > .22 ? (s.wet ?? 0) + dt : s.wet; if (f.skim > .22) s.wetAt = t; if (s.wet > .3 && f.vel.y > 13 && t - s.wetAt < 1.2) { s.wet = 0; hit('leap'); s.leaps = s.leaps.filter(q => t - q < 14); s.leaps.push(t); if (s.leaps.length >= 3) { s.leaps.length = 0; hit('dolphin'); } } if (t - (s.wetAt ?? t) > 1.2) s.wet = 0;
     // wyprowadzenie z nurkowania tuż nad ziemią
@@ -60,7 +60,7 @@ export function create(ctx) {
   }
 
   function gate(d, f, t) {
-    if (!d.ok) { s.gates = 0; return; } const g = course.gates[d.i]; if (Math.abs(f.pro.u - g.u) < 4.5) hit('centre'); if (f.vb) hit('gateRoll'); else if (Math.abs(f.up.y) < .4) hit('gateEdge'); if (f.speed > 343) hit('gateMach');
+    if (!d.ok) { s.gates = 0; return; } const g = course.gates[d.i]; if (Math.abs(f.pro.u - g.u) < 4.5) hit('centre'); if (f.vb || Math.abs(f.p) > 1.6) hit('gateRoll'); else if (Math.abs(f.up.y) < .4) hit('gateEdge'); if (f.speed > 343) hit('gateMach');
     if (STREAK[d.streak]) add(`${d.streak} gate streak`, STREAK[d.streak]); if (++s.gates === course.gates.length) { s.gates = 0; hit('allGates'); }
   }
 

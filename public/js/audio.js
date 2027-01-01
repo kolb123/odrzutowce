@@ -55,7 +55,8 @@ export class Sound {
     const s = this.c.createWaveShaper(), n = 4097, v = new Float32Array(n); for (let i = 0; i < n; i++) { const x = i / (n - 1) * 2 - 1, a = Math.abs(x) * 2; v[i] = Math.sign(x) * (a < .7 ? a : .7 + .27 * Math.tanh((a - .7) / .27)); }
     s.curve = v; return s;
   }
-  set(p, v, t = .08) { if (Number.isFinite(v)) p.setTargetAtTime(v, this.c.currentTime, t); }
+  /** Zmienia parametr najwyżej ok. 20 razy na sekundę i tylko przy słyszalnej różnicy. Wysyłanie tego co klatkę zabierało 20% czasu procesora i rosło z czasem gry. */
+  set(p, v, t = .08) { if (!Number.isFinite(v)) return; const now = this.c.currentTime, q = (this.sent ??= new WeakMap()).get(p); if (q && (now - q.at < .045 || Math.abs(v - q.v) <= Math.abs(q.v) * .006 + 1e-5)) return; this.sent.set(p, { v, at: now }); p.setTargetAtTime(v, now, t); }
   pitch(t, fr, k) { for (const o of t.o) this.set(o.frequency, fr, k); }
   level() { if (this.c) this.set(this.out.gain, this.on && !document.hidden ? VOL : 0, .05); }
   mute() { this.on = !this.on; this.level(); return this.on; }

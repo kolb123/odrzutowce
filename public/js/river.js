@@ -25,7 +25,15 @@ export function makeRiver(world, SKY) {
       vec3 r = reflect(v, n), rs = reflect(v, normalize(vec3(-w.x * .30, 1., -w.y * .30))); rs.y = max(abs(rs.y), .004); r.y = abs(r.y) + .004; r = normalize(r);
       float lit = smoothstep(m.r - 5., m.r + 6., wp.y + 1.), F = .02 + .98 * pow(1. - clamp(dot(-v, n), 0., 1.), 5.);
       vec3 ref = sky(r); float t = 9., best = -1.; vec3 hb = wp; float kb = 0.; // odbicie ścian: najwyższy horyzont na drodze promienia
-      for (int i = 0; i < 12; i++) { vec3 h = wp + rs * t; vec4 k = M(h.xz); float o = (k.b - h.y) / t; if (o > best) { best = o; hb = h; kb = k.r; } t *= 1.40; }
+      
+      #ifdef LITE
+        #define HOPS 5
+        #define HOP 2.1
+      #else
+        #define HOPS 12
+        #define HOP 1.40
+      #endif
+      for (int i = 0; i < HOPS; i++) { vec3 h = wp + rs * t; vec4 k = M(h.xz); float o = (k.b - h.y) / t; if (o > best) { best = o; hb = h; kb = k.r; } t *= HOP; }
       if (best > -.09) { float e = smoothstep(kb - 8., kb + 8., hb.y + 3.); vec3 c = pow(textureLod(tAlb, vec3((hb.x + hb.z) / 61., hb.y / 43., 0.), 5.).rgb, vec3(2.2)); c = mix(c, vec3(dot(c, vec3(.33))) * vec3(1.14, .98, .82), .3) * 1.9; ref = mix(ref, c * mix(vec3(.30, .30, .34), vec3(1.45, 1.36, 1.25), e), smoothstep(-.09, .05, best)); }
       // toń: przy brzegu jasny turkus i widoczne dno, na środku głęboka zieleń
       float d = max(depth, 0.); vec3 body = mix(vec3(.095, .150, .105), vec3(.018, .062, .050), 1. - exp(-d * .32)) * mix(.36, 1.45, lit); float a = 1. - exp(-(d + .12) * .62);
@@ -41,7 +49,7 @@ export function makeRiver(world, SKY) {
       gl_FragColor = vec4(max(col, 0.), max(max(a, F), foam) * smoothstep(-.9, .25, depth));
       #include <fog_fragment>\n}` });
   Object.assign(mat.uniforms, world.uni);
-  const group = new THREE.Group(), rows = Math.ceil((T.L + 90) / STEP), per = Math.ceil(rows / PARTS), o = {}; // na linii startu koryto się urywa, więc końce wstęgi zachodzą na siebie
+  world.hot(mat); const group = new THREE.Group(), rows = Math.ceil((T.L + 90) / STEP), per = Math.ceil(rows / PARTS), o = {}; // na linii startu koryto się urywa, więc końce wstęgi zachodzą na siebie
   for (let k = 0; k < PARTS; k++) {
     const n = Math.min(per, rows - k * per), P = [], R = [], D = [], I = []; if (n < 1) break;
     for (let i = 0; i <= n; i++) { const s = -45 + (k * per + i) * STEP, rw = riverW(s), hw = rw + 17, c = riverU(s), e = slope(s), rap = THREE.MathUtils.smoothstep(-Math.sin(s / 410), .30, .88); T.at(s, o); const x = o.tx + o.rx * e, z = o.tz + o.rz * e; for (let j = 0; j <= COLS; j++) { const l = (j / COLS * 2 - 1) * hw; P.push(o.x + o.rx * (c + l), 0, o.z + o.rz * (c + l)); R.push(s, l, rap, rw); D.push(x, z); if (i < n && j < COLS) { const a = i * (COLS + 1) + j; I.push(a, a + 1, a + COLS + 1, a + 1, a + COLS + 2, a + COLS + 1); } } }

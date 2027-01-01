@@ -15,7 +15,7 @@ export class Flight {
   /** Osiągi i punkty kolizji konkretnej maszyny. */
   setJet(spec, meta) { this.k = spec ?? { speed: 1, accel: 1, turn: 1, roll: 1 }; const h = meta?.half ?? 6.4, a = meta?.nose ?? 9.5, b = meta?.tail ?? 8.5, t = meta?.tip ?? [6.4, 0, 3]; this.pts = [[0, 0, 0, 1], [0, -.1, a - 1.4, .45], [-h + .25, t[1], -t[2] + .8, .35], [h - .25, t[1], -t[2] + .8, .35], [0, .2, -b + 1.4, .9]]; }
   reset(s, u, y, speed) {
-    const o = T.at(s, {}); this.pos.set(o.x + o.rx * u, y, o.z + o.rz * u); this.vel.set(o.tx, 0, o.tz).multiplyScalar(speed); this.up.set(0, 1, 0); this.speed = speed; this.n = 1; this.nCmd = 1; this.ax = this.ay = 0; this.ab = 0; this.roll = this.pitch = 0; this.p = this.pr = this.vx = this.vy = this.alpha = this.beta = 0; this.acc.set(0, 0, 0); this.bank = 0; this.keep = 0;
+    const o = T.at(s, {}); this.pos.set(o.x + o.rx * u, y, o.z + o.rz * u); this.vel.set(o.tx, 0, o.tz).multiplyScalar(speed); this.up.set(0, 1, 0); this.speed = speed; this.n = 1; this.nCmd = 1; this.ax = this.ay = 0; this.ab = 0; this.roll = this.pitch = 0; this.p = this.pr = this.vx = this.vy = this.alpha = this.beta = 0; this.acc.set(0, 0, 0); this.bank = 0; this.keep = 0; this.hold = this.side = this.turned = this.spin = 0; this.rolls ??= 0;
     this.sub = this.skim = this.dive = 0; this.deep = 0; this.inW = false; this.minV = 120; this.vb = 0; this.vroll = 0; this.fuel ??= 60; this.dead = 0; this.near = 99; this.scrape = 0; this.over = 0; T.project(this.pos.x, this.pos.z, -1, this.pro); this.orient();
   }
   orient() { // dziób = kierunek lotu + kąt natarcia
@@ -34,8 +34,25 @@ export class Flight {
     if (expert) {
       const want = this.ax * pMax; this.p += (want - this.p) * (1 - Math.exp(-dt * 4)); rollRate = this.p; this.bank = null;
       const nT = this.ay >= 0 ? 1 + this.ay * (nMax - 1) : 1 + this.ay * 4; this.n += (clamp(nT * (Math.abs(this.ay) < .03 ? clamp(u.y, .2, 1) : 1), -3, nMax) - this.n) * (1 - Math.exp(-dt * 4.5)); acc.copy(u).multiplyScalar(this.n * G).addScaledVector(r, I.yaw * 14);
+    } else if (I.hold) {
+      // Klawiatura i pad: swobodny lot jak w symulatorach. A/D obraca bez ograniczeń (beczki, lot na plecach), puszczone zostawia maszynę
+      // w tej pozycji. W/S działa względem kabiny: w przechyle „do siebie” to ostry skręt, na plecach ciągnie w stronę ziemi.
+      const A = 17 * K.roll, e = Math.sign(I.x); rh.crossVectors(f, UP); const flat = rh.length(); if (flat > .05) rh.divideScalar(flat); else rh.copy(r); uh.crossVectors(rh, f); const cur = Math.atan2(u.dot(rh), u.dot(uh)), gam = Math.asin(clamp(f.y, -1, 1)); let pw = 0;
+      if (e) { this.hold = e === this.side ? this.hold + dt : 0; this.side = e; this.bank = null; pw = I.x * pMax * (1 + .42 * clamp((this.hold - .4) / .5, 0, 1)); } // dłużej trzymany klawisz kręci szybciej
+      else { this.side = 0;
+        if (this.bank === null) { const q = cur + this.p * .07, out = Math.abs(q) < .07 || (Math.abs(q) < .26 && this.p * cur <= 0), back = Math.PI - Math.abs(q); this.bank = out ? 0 : back < .20 ? Math.PI : NaN; } // blisko poziomu (albo pleców) sama dociąga do równego lotu
+        if (this.bank === this.bank && Math.abs(f.y) < .55 && Math.abs(this.ay) < .5) { let d = this.bank - cur; d -= 2 * Math.PI * Math.round(d / (2 * Math.PI)); pw = clamp(d * 5, -1.6, 1.6); } else if (Math.abs(f.y) >= .55) this.bank = NaN; }
+      this.p += clamp((pw - this.p) * (1 - Math.exp(-dt * 18)), -A * 1.7 * dt, A * 1.7 * dt); rollRate = this.p;
+      // ruch zadany: bez drążka tor jest prosty, a sam przechył daje łagodny skręt; drążek dokłada siłę wzdłuż pionu kabiny
+      const s = Math.sin(cur), pull = this.ay > 0 ? this.ay * (nMax - 1) : this.ay * Math.min(5, nMax * .6), side = Math.abs(u.y), rise = clamp((side - .26) / .48, 0, 1); // w dużym przechyle skręt jest płaski: maszyna nie ucieka w górę ani w dół
+      acc.copy(rh).multiplyScalar(s * 11 * (1 - Math.abs(this.ay)) * flat); tmp.copy(u).multiplyScalar(pull * G); tmp.y *= rise; acc.add(tmp);
+      const trim = Math.abs(gam) < .32 ? Math.max(1 - Math.abs(this.ay) / .12, 1 - rise) : 0; if (trim > 0) acc.addScaledVector(uh, clamp(-gam * 1.1 * v, -15, 15) * trim); // mały kąt wznoszenia sam wygasa, duży zostaje
+      // pomoc przy ziemi: łagodne opadanie zostanie zatrzymane, ale prawdziwe nurkowanie z drążkiem kończy się zderzeniem
+      if (!this.cave) { const q0 = v * .9, low = Math.max(0, this.w.height(this.pos.x, this.pos.z), this.w.height(this.pos.x + f.x * q0, this.pos.z + f.z * q0)), sink = Math.max(0, -this.vel.y), need = sink * sink / (2 * Math.max(2, this.pos.y - low - 4)); if (need > 7) acc.y += Math.min(need * 1.1, 44) * (acc.y < -14 ? .25 : 1); }
+      let keep = 0; if (!this.cave && !this.over) { const q = T.project(this.pos.x + this.vel.x * 1.4, this.pos.z + this.vel.z * 1.4, this.pro.i, AHEAD, 70), b = Math.sign(q.u); keep = -b * clamp((Math.abs(q.u) - room(q.s, b) + 32) * .8, 0, 26); } this.keep += (keep - this.keep) * (1 - Math.exp(-dt * 4)); acc.addScaledVector(rh, this.keep * (1 - .8 * Math.abs(this.ay)) + I.yaw * 9);
+      acc.y += G; this.n += (clamp(acc.dot(u) / G, -7, nMax) - this.n) * (1 - Math.exp(-dt * 12));
     } else {
-      // komputer pokładowy jak w prawdziwym myśliwcu: drążek obraca maszynę, a puszczony drążek trzyma przechył bez kiwania.
+      // mysz i autopilot: komputer pokładowy jak w prawdziwym myśliwcu: drążek obraca maszynę, a puszczony drążek trzyma przechył bez kiwania.
       // Siła nośna sama dobiera się tak, żeby lot w zakręcie był równy; drążek na siebie w przechyle zacieśnia zakręt.
       rh.crossVectors(f, UP).normalize(); uh.crossVectors(rh, f); const gam = Math.asin(clamp(f.y, -1, 1)); let want = this.ay * (this.ay < 0 ? .62 : .54);
       // pilnowanie wysokości: nurkowanie najwyżej tak strome, żeby zdążyć wyrównać; drążek do oporu pozwala wejść w wodę
@@ -44,13 +61,7 @@ export class Flight {
       // największy przechył, przy którym skrzydła zdążą jeszcze zatrzymać opadanie przed ziemią
       const sink = Math.max(0, -this.vel.y), BK = Math.min(BANK, Math.acos(clamp((Math.cos(gam) * G + sink * sink / (2 * Math.max(2, high))) / (nMax * G * .9), 0, .97)));
       const cur = Math.atan2(u.dot(rh), u.dot(uh)), A = 15 * K.roll; let pw;
-      if (I.hold && I.x) { // klawisz: stała prędkość obrotu, miękki stop na granicy przechyłu
-        const e = Math.sign(I.x), left = Math.max(0, BK - cur * e); pw = e * Math.min(Math.abs(I.x) * pMax, Math.sqrt(2 * A * left) * .8, left * 8); this.bank = null;
-      } else {
-        if (!I.hold) { const c = Math.sign(this.ax) * Math.abs(this.ax) ** 1.25; this.bank = Math.sign(c) * Math.min(BANK, Math.atan(Math.abs(c) * 74 * K.turn / G)); } // mysz, pad i autopilot zadają przechył wprost
-        else if (this.bank === null) { const q = clamp(cur + this.p * .11, -BANK, BANK), level = Math.abs(q) < .05 || (Math.abs(q) < .28 && this.p * cur <= 0 && Math.abs(this.p) > .05) || (q * cur < 0 && Math.abs(q) < .30); this.bank = level ? 0 : q; } // przy wyrównywaniu sama łapie poziom
-        const e = clamp(this.bank, -BK, BK) - cur; pw = Math.sign(e) * Math.min(pMax, Math.sqrt(2 * A * Math.abs(e)) * .75, Math.abs(e) * 7);
-      }
+      { const c = Math.sign(this.ax) * Math.abs(this.ax) ** 1.25, e = clamp(Math.sign(c) * Math.min(BANK, Math.atan(Math.abs(c) * 74 * K.turn / G)), -BK, BK) - cur; pw = Math.sign(e) * Math.min(pMax, Math.sqrt(2 * A * Math.abs(e)) * .75, Math.abs(e) * 7); } // wychylenie zadaje przechył wprost
       this.p += clamp((pw - this.p) * (1 - Math.exp(-dt * 16)), -A * 1.6 * dt, A * 1.6 * dt); rollRate = this.p;
       const push = clamp(-this.ay, 0, 1), aV = clamp((want - gam) * 2.7 * v, -72, 76), lev = Math.cos(gam) / cb, flat = clamp((cb - .5) / .35, 0, 1);
       // w mocnym przechyle poprawki wysokości nie mogą rozbujać zakrętu: oddanie drążka tylko go luzuje, a samo trzymanie wysokości prawie go nie zmienia
@@ -58,6 +69,7 @@ export class Flight {
       // gdy tor lotu za 1,4 s kończy się na ścianie, maszyna lekko się od niej odsuwa (bez zmiany przechyłu)
       let keep = 0; if (!this.cave && !this.over) { const q = T.project(this.pos.x + this.vel.x * 1.4, this.pos.z + this.vel.z * 1.4, this.pro.i, AHEAD, 70), e = Math.sign(q.u); keep = -e * clamp((Math.abs(q.u) - room(q.s, e) + 32) * .8, 0, 26); } this.keep += (keep - this.keep) * (1 - Math.exp(-dt * 4)); acc.addScaledVector(rh, this.keep + I.yaw * 9);
     }
+    this.turned = this.p * this.spin > 0 && Math.abs(this.p) > .5 ? this.turned + Math.abs(this.p) * dt : 0; this.spin = Math.sign(this.p); if (this.turned > 5.9) { this.turned -= 2 * Math.PI; this.rolls++; } // pełne beczki kręcone klawiszem liczy tricks.js
     const aT = clamp(this.n * 1.0 * (230 / Math.max(150, v)) ** 1.2, -4, 14) * Math.PI / 180; this.alpha += (aT - this.alpha) * (1 - Math.exp(-dt * 9)); this.beta += (I.yaw * .07 + this.p * .010 - this.beta) * (1 - Math.exp(-dt * 6));
     this.roll += (rollRate / pMax - this.roll) * Math.min(1, dt * 10); this.pitch += ((this.n - 1) / 8 - this.pitch) * Math.min(1, dt * 8);
     // ciąg i opór
