@@ -38,8 +38,8 @@ export function create(ctx) {
 
   function acrobatics(f, dt, t) {
     F.copy(f.vel).divideScalar(f.speed); const roll = f.vb ? 1 : 0;
-    if (roll && (!s.wasBarrel || f.vt < s.vt)) { s.barrels = t - s.barrelAt < 2.4 ? s.barrels + 1 : 1; s.barrelAt = t; if (s.barrels === 2) hit('barrel2'); if (s.barrels >= 3) hit('barrel3'); } s.wasBarrel = !!roll; s.vt = f.vt;
-    flow('back', !roll && f.up.y < -.5, dt); flow('edge', !roll && Math.abs(f.up.y) < .3 && f.n < 13, dt); flow('heavy', f.n > 12.5, dt, .5); flow('mach', f.speed > 343, dt, 1);
+    if (roll && (!s.wasBarrel || f.vt < s.vt)) { s.barrels = t - s.barrelAt < 3.1 ? s.barrels + 1 : 1; s.barrelAt = t; if (s.barrels === 2) hit('barrel2'); if (s.barrels >= 3) hit('barrel3'); } s.wasBarrel = !!roll; s.vt = f.vt;
+    flow('back', !roll && f.up.y < -.5, dt); flow('edge', !roll && Math.abs(f.up.y) < .14 && f.n < 6.8, dt); flow('heavy', f.n > 7.4, dt, .5); flow('mach', f.speed > 343, dt, 1);
     const side = f.ax > .6 ? 1 : f.ax < -.6 ? -1 : 0; if (side && side !== s.side) { s.side = side; s.turns = s.turns.filter(q => t - q < 5); s.turns.push(t); if (s.turns.length >= 4) { s.turns.length = 0; hit('slalom'); } }
     s.wet = f.skim > .22 ? (s.wet ?? 0) + dt : s.wet; if (f.skim > .22) s.wetAt = t; if (s.wet > .3 && f.vel.y > 13 && t - s.wetAt < 1.2) { s.wet = 0; hit('leap'); s.leaps = s.leaps.filter(q => t - q < 14); s.leaps.push(t); if (s.leaps.length >= 3) { s.leaps.length = 0; hit('dolphin'); } } if (t - (s.wetAt ?? t) > 1.2) s.wet = 0;
     // wyprowadzenie z nurkowania tuż nad ziemią

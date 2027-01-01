@@ -1,20 +1,21 @@
 // Model lotu: nośność prostopadła do skrzydeł, opór, opór indukowany, grawitacja, ograniczenie przeciążeń.
 import * as THREE from 'three';
 import { track as T } from './world.js';
+import { room } from './terrain.js';
 
-const G = 9.81, V3 = THREE.Vector3, UP = new V3(0, 1, 0), clamp = (x, a, b) => Math.min(b, Math.max(a, x));
-export const CRUISE = 275, AB_MAX = 390;
-const f = new V3(), r = new V3(), u = new V3(), rh = new V3(), uh = new V3(), L = new V3(), acc = new V3(), tmp = new V3(), nrm = new V3(), P = new V3(), m = new THREE.Matrix4(), qd = new THREE.Quaternion();
+const AHEAD = {}, BANK = 1.40, G = 9.81, V3 = THREE.Vector3, UP = new V3(0, 1, 0), clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+export const CRUISE = 240, AB_MAX = 350;
+const f = new V3(), r = new V3(), u = new V3(), rh = new V3(), uh = new V3(), acc = new V3(), tmp = new V3(), nrm = new V3(), P = new V3(), m = new THREE.Matrix4(), qd = new THREE.Quaternion();
 
 export class Flight {
   constructor(world, course) {
     this.w = world; this.c = course; this.pos = new V3(); this.vel = new V3(); this.acc = new V3(); this.q = new THREE.Quaternion(); this.up = new V3(0, 1, 0);
-    this.input = { x: 0, y: 0, ab: 0, brake: 0, yaw: 0 }; this.pro = { i: 0, s: 0, u: 0 }; this.setJet(null, null); this.reset(0, 0, 36, CRUISE);
+    this.input = { x: 0, y: 0, ab: 0, brake: 0, yaw: 0, hold: false }; this.pro = { i: 0, s: 0, u: 0 }; this.setJet(null, null); this.reset(0, 0, 36, CRUISE);
   }
   /** Osiągi i punkty kolizji konkretnej maszyny. */
   setJet(spec, meta) { this.k = spec ?? { speed: 1, accel: 1, turn: 1, roll: 1 }; const h = meta?.half ?? 6.4, a = meta?.nose ?? 9.5, b = meta?.tail ?? 8.5, t = meta?.tip ?? [6.4, 0, 3]; this.pts = [[0, 0, 0, 1], [0, -.1, a - 1.4, .45], [-h + .25, t[1], -t[2] + .8, .35], [h - .25, t[1], -t[2] + .8, .35], [0, .2, -b + 1.4, .9]]; }
   reset(s, u, y, speed) {
-    const o = T.at(s, {}); this.pos.set(o.x + o.rx * u, y, o.z + o.rz * u); this.vel.set(o.tx, 0, o.tz).multiplyScalar(speed); this.up.set(0, 1, 0); this.speed = speed; this.n = 1; this.nCmd = 1; this.ax = this.ay = 0; this.ab = 0; this.roll = this.pitch = 0; this.p = this.pr = this.pa = this.vx = this.vy = this.alpha = this.beta = 0; this.acc.set(0, 0, 0); this.tb = null;
+    const o = T.at(s, {}); this.pos.set(o.x + o.rx * u, y, o.z + o.rz * u); this.vel.set(o.tx, 0, o.tz).multiplyScalar(speed); this.up.set(0, 1, 0); this.speed = speed; this.n = 1; this.nCmd = 1; this.ax = this.ay = 0; this.ab = 0; this.roll = this.pitch = 0; this.p = this.pr = this.vx = this.vy = this.alpha = this.beta = 0; this.acc.set(0, 0, 0); this.bank = 0; this.keep = 0;
     this.sub = this.skim = this.dive = 0; this.deep = 0; this.inW = false; this.minV = 120; this.vb = 0; this.vroll = 0; this.fuel ??= 60; this.dead = 0; this.near = 99; this.scrape = 0; this.over = 0; T.project(this.pos.x, this.pos.z, -1, this.pro); this.orient();
   }
   orient() { // dziób = kierunek lotu + kąt natarcia
@@ -26,27 +27,42 @@ export class Flight {
   step(dt, expert, draft, ghost) {
     if (this.secrets && this.secrets.follow(this) === 'veil') this.veil = true;
     const I = this.input, v = this.speed; f.copy(this.vel).divideScalar(v); u.copy(this.up).addScaledVector(f, -this.up.dot(f)).normalize(); r.crossVectors(f, u);
-    const K = this.k, nMax = clamp((v / (50 - 24 * this.sub)) ** 2, 2, 15.8 - 6 * this.sub) * K.turn, pMax = 4.7 * K.roll; let rollRate;
+    const K = this.k, nMax = clamp((v / (46 - 20 * this.sub)) ** 2, 2, 9 - 2 * this.sub) * K.turn, pMax = 3.1 * K.roll; let rollRate; // jak prawdziwy myśliwiec: do 9 g, ok. 180 stopni na sekundę
     // drążek: sprężyna krytycznie tłumiona, więc klawisz daje płynny ruch zamiast skoku
     const spring = (x, vx, to, w) => { const e = Math.exp(-w * dt), d = x - to, c = vx + w * d; return [to + (d + c * dt) * e, (vx - w * c * dt) * e]; };
-    [this.ax, this.vx] = spring(this.ax, this.vx, I.x, Math.abs(I.x) > Math.abs(this.ax) ? 12.5 : 10); [this.ay, this.vy] = spring(this.ay, this.vy, I.y, 11);
+    [this.ax, this.vx] = spring(this.ax, this.vx, I.x, Math.abs(I.x) > Math.abs(this.ax) ? 6.5 : 8); [this.ay, this.vy] = spring(this.ay, this.vy, I.y, 7);
     if (expert) {
-      const want = this.ax * pMax; this.p += (want - this.p) * (1 - Math.exp(-dt * 6.5)); rollRate = this.p; this.tb = null; this.pa = 0;
-      const nT = this.ay >= 0 ? 1 + this.ay * (nMax - 1) : 1 + this.ay * 4; this.n += (clamp(nT * (Math.abs(this.ay) < .03 ? clamp(u.y, .2, 1) : 1), -3, nMax) - this.n) * (1 - Math.exp(-dt * 7)); acc.copy(u).multiplyScalar(this.n * G).addScaledVector(r, I.yaw * 14);
+      const want = this.ax * pMax; this.p += (want - this.p) * (1 - Math.exp(-dt * 4)); rollRate = this.p; this.bank = null;
+      const nT = this.ay >= 0 ? 1 + this.ay * (nMax - 1) : 1 + this.ay * 4; this.n += (clamp(nT * (Math.abs(this.ay) < .03 ? clamp(u.y, .2, 1) : 1), -3, nMax) - this.n) * (1 - Math.exp(-dt * 4.5)); acc.copy(u).multiplyScalar(this.n * G).addScaledVector(r, I.yaw * 14);
     } else {
-      // asysta: gracz zadaje skręt, maszyna najpierw się przechyla, potem „ciągnie”; zakręt bierze się z siły nośnej
-      rh.crossVectors(f, UP).normalize(); uh.crossVectors(rh, f); const lim = nMax * G * .97, gam = Math.asin(clamp(f.y, -1, 1)), want = this.ay * (this.ay < 0 ? 1.02 : .74), cx = Math.sign(this.ax) * Math.abs(this.ax) ** 1.18;
-      const aL = cx * Math.min(lim, 155 * K.turn) + I.yaw * 12, aV = clamp((want - gam) * 3.8 * v, -240, 124) + G * Math.cos(gam); L.copy(rh).multiplyScalar(aL).addScaledVector(uh, aV); const push = clamp(-this.ay, 0, 1), len = L.length(); if (len > lim * (1 + .65 * push)) L.multiplyScalar(lim * (1 + .65 * push) / len);
-      const phi = Math.atan2(L.dot(rh), Math.max(L.dot(uh), 8 + Math.abs(aL) * .15)), cur = Math.atan2(u.dot(rh), u.dot(uh)), wrap = a => a - 2 * Math.PI * Math.round(a / (2 * Math.PI)); this.tb = this.tb === null ? cur : wrap(this.tb + wrap(phi - this.tb) * (1 - Math.exp(-dt * 12))); const e = wrap(this.tb - cur);
-      // przechylenie narasta i wygasa łagodnie: ograniczone jest przyspieszenie obrotu, a nie tylko jego prędkość
-      const pw = Math.sign(e) * Math.min(pMax * .88, Math.sqrt(2 * 17 * K.roll * Math.abs(e)) * .85, Math.abs(e) * 5.6), am = 25 * K.roll; this.pa += (clamp((pw - this.p) * 14, -am, am) - this.pa) * (1 - Math.exp(-dt * 30)); this.p += this.pa * dt; rollRate = this.p;
-      const nT = clamp(L.dot(u) / G, -3.2 - 18 * push, nMax); this.n += (nT - this.n) * (1 - Math.exp(-dt * 14)); acc.copy(u).multiplyScalar(this.n * G); tmp.copy(L).sub(acc); acc.addScaledVector(tmp, .30);
+      // komputer pokładowy jak w prawdziwym myśliwcu: drążek obraca maszynę, a puszczony drążek trzyma przechył bez kiwania.
+      // Siła nośna sama dobiera się tak, żeby lot w zakręcie był równy; drążek na siebie w przechyle zacieśnia zakręt.
+      rh.crossVectors(f, UP).normalize(); uh.crossVectors(rh, f); const gam = Math.asin(clamp(f.y, -1, 1)); let want = this.ay * (this.ay < 0 ? .62 : .54);
+      // pilnowanie wysokości: nurkowanie najwyżej tak strome, żeby zdążyć wyrównać; drążek do oporu pozwala wejść w wodę
+      const cb = Math.max(.13, u.dot(uh)), q0 = v * .9, low = this.cave ? -1e3 : Math.max(0, this.w.height(this.pos.x, this.pos.z), this.w.height(this.pos.x + f.x * q0, this.pos.z + f.z * q0)), high = Math.max(0, this.pos.y - low - 4);
+      if (want < 0) { const full = clamp((-this.ay - .85) / .15, 0, 1), pull = clamp((cb * nMax - Math.cos(gam)) * G * .6, 2, 46); want = Math.max(want, -Math.sqrt(2 * pull * high) / v * (1 + .2 * full) - .09 * full); }
+      // największy przechył, przy którym skrzydła zdążą jeszcze zatrzymać opadanie przed ziemią
+      const sink = Math.max(0, -this.vel.y), BK = Math.min(BANK, Math.acos(clamp((Math.cos(gam) * G + sink * sink / (2 * Math.max(2, high))) / (nMax * G * .9), 0, .97)));
+      const cur = Math.atan2(u.dot(rh), u.dot(uh)), A = 15 * K.roll; let pw;
+      if (I.hold && I.x) { // klawisz: stała prędkość obrotu, miękki stop na granicy przechyłu
+        const e = Math.sign(I.x), left = Math.max(0, BK - cur * e); pw = e * Math.min(Math.abs(I.x) * pMax, Math.sqrt(2 * A * left) * .8, left * 8); this.bank = null;
+      } else {
+        if (!I.hold) { const c = Math.sign(this.ax) * Math.abs(this.ax) ** 1.25; this.bank = Math.sign(c) * Math.min(BANK, Math.atan(Math.abs(c) * 74 * K.turn / G)); } // mysz, pad i autopilot zadają przechył wprost
+        else if (this.bank === null) { const q = clamp(cur + this.p * .11, -BANK, BANK), level = Math.abs(q) < .05 || (Math.abs(q) < .28 && this.p * cur <= 0 && Math.abs(this.p) > .05) || (q * cur < 0 && Math.abs(q) < .30); this.bank = level ? 0 : q; } // przy wyrównywaniu sama łapie poziom
+        const e = clamp(this.bank, -BK, BK) - cur; pw = Math.sign(e) * Math.min(pMax, Math.sqrt(2 * A * Math.abs(e)) * .75, Math.abs(e) * 7);
+      }
+      this.p += clamp((pw - this.p) * (1 - Math.exp(-dt * 16)), -A * 1.6 * dt, A * 1.6 * dt); rollRate = this.p;
+      const push = clamp(-this.ay, 0, 1), aV = clamp((want - gam) * 2.7 * v, -72, 76), lev = Math.cos(gam) / cb, flat = clamp((cb - .5) / .35, 0, 1);
+      // w mocnym przechyle poprawki wysokości nie mogą rozbujać zakrętu: oddanie drążka tylko go luzuje, a samo trzymanie wysokości prawie go nie zmienia
+      const nLo = lev * (this.ay < -.05 ? .5 : .68), nHi = this.ay > .05 ? lev + (nMax - lev) * this.ay : lev * 1.4, nT = clamp((aV / G + Math.cos(gam)) / cb, nLo + (-2.5 - 4 * push - nLo) * flat, Math.min(nMax, nHi + (nMax - nHi) * flat)); this.n += (nT - this.n) * (1 - Math.exp(-dt * 9)); acc.copy(u).multiplyScalar(this.n * G);
+      // gdy tor lotu za 1,4 s kończy się na ścianie, maszyna lekko się od niej odsuwa (bez zmiany przechyłu)
+      let keep = 0; if (!this.cave && !this.over) { const q = T.project(this.pos.x + this.vel.x * 1.4, this.pos.z + this.vel.z * 1.4, this.pro.i, AHEAD, 70), e = Math.sign(q.u); keep = -e * clamp((Math.abs(q.u) - room(q.s, e) + 32) * .8, 0, 26); } this.keep += (keep - this.keep) * (1 - Math.exp(-dt * 4)); acc.addScaledVector(rh, this.keep + I.yaw * 9);
     }
     const aT = clamp(this.n * 1.0 * (230 / Math.max(150, v)) ** 1.2, -4, 14) * Math.PI / 180; this.alpha += (aT - this.alpha) * (1 - Math.exp(-dt * 9)); this.beta += (I.yaw * .07 + this.p * .010 - this.beta) * (1 - Math.exp(-dt * 6));
-    this.roll += (rollRate / pMax - this.roll) * Math.min(1, dt * 10); this.pitch += ((this.n - 1) / 13 - this.pitch) * Math.min(1, dt * 8);
+    this.roll += (rollRate / pMax - this.roll) * Math.min(1, dt * 10); this.pitch += ((this.n - 1) / 8 - this.pitch) * Math.min(1, dt * 8);
     // ciąg i opór
     const abOn = I.ab > .3 && this.fuel > 0 && !I.brake; this.ab = abOn ? 1 : 0; if (abOn) this.fuel = Math.max(0, this.fuel - dt * 14); if (!this.fuel && I.ab > .3) this.dry = .4; this.dry = Math.max(0, (this.dry ?? 0) - dt); if (this.dry) this.ab = 0;
-    const T1 = (this.ab ? 78 : 38) * K.accel, thrust = I.brake ? 4 : T1, vm = (this.ab ? AB_MAX : CRUISE) * K.speed, base = T1 / (vm * vm); let drag = (base * (1 - draft * .16) + (I.brake ? .00105 : 0)) * v * v + Math.max(0, this.n * this.n - 4) * .062;
+    const T1 = (this.ab ? 60 : 30) * K.accel, thrust = I.brake ? 4 : T1, vm = (this.ab ? AB_MAX : CRUISE) * K.speed, base = T1 / (vm * vm); let drag = (base * (1 - draft * .16) + (I.brake ? .00105 : 0)) * v * v + Math.max(0, this.n * this.n - 4) * .10;
     if (this.over > 0) drag += 16;
     // nurkowanie: im stromiej w dół, tym mocniej maszyna się rozpędza; wyprowadzenie oddaje część prędkości
     this.dive += (clamp((-f.y - .12) / .55, 0, 1) - this.dive) * (1 - Math.exp(-dt * 6)); drag -= clamp(-f.y, -.3, 1) * 26 * (1 - this.sub);
@@ -56,7 +72,7 @@ export class Flight {
     if (river && this.pos.y > -.4 && this.pos.y < 4.5 && Math.abs(I.y) < .3 && Math.abs(f.y) < .16) lift += clamp((.9 - this.pos.y) * 24 - this.vel.y * 8, -70, 70); // bez ruchu drążka maszyna trzyma się tafli
     f.multiplyScalar(thrust - drag); acc.add(f).addScaledVector(UP, lift - G); this.acc.copy(acc);
     this.vel.addScaledVector(acc, dt); this.speed = this.vel.length(); this.minV = dep > .05 ? 48 : Math.min(120, this.minV + dt * 62); if (this.speed < this.minV) { this.vel.multiplyScalar(this.minV / this.speed); this.speed = this.minV; }
-    f.copy(this.vel).normalize(); qd.setFromAxisAngle(f, rollRate * dt); this.up.copy(u).applyQuaternion(qd); if (this.vb) { this.vt += dt / (.78 / K.roll); const t = Math.min(1, this.vt); this.vroll = this.vb * 6.2832 * (t * t * (3 - 2 * t)); if (t >= 1) { this.vb = 0; this.vroll = 0; } } this.orient();
+    f.copy(this.vel).normalize(); qd.setFromAxisAngle(f, rollRate * dt); this.up.copy(u).applyQuaternion(qd); if (this.vb) { this.vt += dt / (1.35 / K.roll); const t = Math.min(1, this.vt); this.vroll = this.vb * 6.2832 * (t * t * (3 - 2 * t)); if (t >= 1) { this.vb = 0; this.vroll = 0; } } this.orient();
     const sub = Math.ceil(this.speed * dt / 2.2), h = dt / sub; this.scrape = Math.max(0, this.scrape - dt * 3);
     for (let i = 0; i < sub; i++) { this.pos.addScaledVector(this.vel, h); if (!this.cave) T.project(this.pos.x, this.pos.z, this.pro.i, this.pro, 4); if (this.collide(ghost)) return 'crash'; }
     // przejście przez powierzchnię: uderzenie zależy od kąta, a zdarzenie `surf` odbiera grafika i dźwięk

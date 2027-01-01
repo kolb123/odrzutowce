@@ -77,7 +77,7 @@ export class Sound {
     this.pitch(this.drone, 48 + v * 62 + ab * 14 - Math.min(8, load * .7), .18); this.set(this.drone.f.frequency, 220 + v * 240 + ab * 160); this.set(this.drone.g.gain, a * (.09 + v * .07 + ab * .05));
     this.pitch(this.whine, 700 + v * 1500 + ab * 180, .22); this.set(this.whine.f.frequency, 1100 + v * 1700); this.set(this.whine.g.gain, a * .022);
     this.set(this.wind.g.gain, a * (v * v * .34 + load * .026 + (st.near < 16 ? .22 : 0))); this.set(this.wind.f.frequency, 800 + v * 1300 + Math.abs(st.n) * 60);
-    this.set(this.shake.gain, a * clamp((Math.abs(st.n) - 6) / 8, 0, 1) * .34, .12);
+    this.set(this.shake.gain, a * clamp((Math.abs(st.n) - 5) / 5, 0, 1) * .34, .12);
     // otoczenie: blisko skał słychać odbicia, w tunelu dochodzi krótki rezonans rury
     const wall = clamp((30 - st.near) / 24, 0, 1), tube = clamp(st.inside ?? 1 - Math.abs(t - this.tunnel) / .7, 0, 1);
     this.set(this.send.gain, a * Math.min(.34, wall * .16 + tube * .26), .15); this.set(this.tube.gain, a * tube * .55, .1);

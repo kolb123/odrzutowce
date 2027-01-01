@@ -1,7 +1,7 @@
 // Świat w Three.js: skały ze zdjęciowych tekstur, niebo, woda, roślinność, światło kanionu.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { SIZE, HALF, CELL, N, CW, MN, RIB, rng, noise, track, smooth, clamp, pause, nearest } from './terrain.js';
+import { SIZE, HALF, MAP, CELL, N, CW, MN, RIB, rng, noise, track, smooth, clamp, pause, nearest } from './terrain.js';
 import { makeRiver } from './river.js';
 export * from './terrain.js';
 
@@ -64,7 +64,7 @@ export class World {
 
   // R = wysokość cienia, G = rozmyta wysokość (okluzja), B = teren, A = odległość od toru
   makeMapTexture() {
-    const S = 1024, st = SIZE / S, H = this.H, G = new Float32Array(S * S), q = st / CELL; let max = 0;
+    const S = MAP, st = SIZE / S, H = this.H, G = new Float32Array(S * S), q = st / CELL; let max = 0;
     for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) { const h = H[(j * q + 1) * N + i * q + 1]; G[j * S + i] = h; if (h > max) max = h; }
     const hl = Math.hypot(SUN.x, SUN.z), tan = SUN.y / hl, hx = SUN.x / hl, hz = SUN.z / hl, sh = new Float32Array(S * S);
     for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) { let best = -50;
@@ -80,7 +80,7 @@ export class World {
 
   /** Tunele nie są częścią mapy wysokości: dopisuje ich cień i mrok w środku. */
   roofs(list) {
-    const S = 1024, t = this.uni.tMap.value, px = t.image.data, hf = THREE.DataUtils.toHalfFloat, hl = Math.hypot(SUN.x, SUN.z), tan = SUN.y / hl, o = {};
+    const S = MAP, t = this.uni.tMap.value, px = t.image.data, hf = THREE.DataUtils.toHalfFloat, hl = Math.hypot(SUN.x, SUN.z), tan = SUN.y / hl, o = {};
     const inside = (x, z, q) => { track.project(x, z, -1, o); let s = o.s; if (s < q.a - 1000) s += track.L; if (s > q.b + 1000) s -= track.L; return s > q.a && s < q.b && Math.abs(o.u) < q.W; };
     for (const q of list) { const c = track.at((q.a + q.b) / 2, {}), R = (q.b - q.a) / 2 + 190, i0 = Math.floor((c.x - R + HALF) / 8), i1 = Math.ceil((c.x + R + HALF) / 8), j0 = Math.floor((c.z - R + HALF) / 8), j1 = Math.ceil((c.z + R + HALF) / 8);
       for (let j = Math.max(0, j0); j < Math.min(S, j1); j++) for (let i = Math.max(0, i0); i < Math.min(S, i1); i++) { const x = (i + .5) * 8 - HALF, z = (j + .5) * 8 - HALF, k = (j * S + i) * 4; let sh = false; for (let h = 58; h <= q.top && !sh; h += 14) { const m = h / tan; sh = inside(x + SUN.x / hl * m, z + SUN.z / hl * m, q); }
@@ -222,7 +222,7 @@ export class World {
         .replace('#include <normal_fragment_maps>', 'vec2 nq = nT.rg * 2. - 1.; vec3 Nw = vR * nq.x + vU * nq.y + vF * sqrt(max(0., 1. - dot(nq, nq))); Nw = normalize(Nw + vec3(0., .35, 0.)); normal = normalize((viewMatrix * vec4(Nw, 0.)).xyz);')
         .replace('/*MORE*/', 'reflectedLight.directDiffuse += diffuseColor.rgb * vec3(1., .95, .7) * .34 * lit;'); });
     const dep = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide }); dep.onBeforeCompile = sh => { Object.assign(sh.uniforms, un); sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n' + vert).replace('#include <begin_vertex>', place); sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + frag).replace('#include <map_fragment>', `${pick} if (al < .42) discard;`); };
-    const r = rng(11), T = track, o = {}, nv = new THREE.Vector3(), SEG = 96, quad = new THREE.PlaneGeometry(1, 1).translate(0, .5, 0); this.plants = [];
+    const r = rng(11), T = track, o = {}, nv = new THREE.Vector3(), SEG = 144, quad = new THREE.PlaneGeometry(1, 1).translate(0, .5, 0); this.plants = [];
     const flush = (L, x, z, far, cast) => { const g = new THREE.InstancedBufferGeometry(); g.index = quad.index; g.setAttribute('position', quad.attributes.position); g.setAttribute('normal', quad.attributes.normal); g.setAttribute('uv', quad.attributes.uv); const P = new Float32Array(L.length * 4), D = new Float32Array(L.length * 4), c = new THREE.Vector3(); L.forEach((q, i) => { P.set(q.p, i * 4); D.set(q.d, i * 4); c.x += q.p[0]; c.y += q.p[1]; c.z += q.p[2]; }); c.divideScalar(L.length || 1); let R = 0; for (const q of L) R = Math.max(R, Math.hypot(q.p[0] - c.x, q.p[1] - c.y, q.p[2] - c.z) + q.p[3]);
       g.setAttribute('iPos', new THREE.InstancedBufferAttribute(P, 4)); g.setAttribute('iDat', new THREE.InstancedBufferAttribute(D, 4)); g.instanceCount = L.length; g.boundingSphere = new THREE.Sphere(c, R); const m = new THREE.Mesh(g, mat); m.customDepthMaterial = dep; m.castShadow = cast; m.receiveShadow = false; m.userData = { x, z, d: far }; this.plants.push(m); this.group.add(m); };
     for (let g = 0; g < SEG; g++) {
@@ -237,7 +237,7 @@ export class World {
   makeBoulders() {
     const src = [], low = {}, proxy = {}, none = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }); this.rocksGltf.scene.updateMatrixWorld(true); this.rocksGltf.scene.traverse(m => { if (m.isMesh) { m.geometry.applyMatrix4(m.matrixWorld); this.patch(m.material, function boulder(sh) { sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
         { vec3 wb = cameraPosition + vRel; float a = texture2D(tNoise, wb.xz * .031 + wb.y * .017).r, b = texture2D(tNoise, wb.zx * .17 + wb.y * .09).g; diffuseColor.rgb *= mix(vec3(.62, .58, .60), vec3(1.42, 1.30, 1.18), smoothstep(.30, .70, a)) * (.80 + .45 * b); }`); }); m.material.roughness = .95; m.material.color.setRGB(1.25, .92, .78); if (m.name.startsWith('low_')) low[m.name.slice(4)] = m; else src.push(m); } });
-    const r = rng(23), T = track, o = {}, m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), p = new THREE.Vector3(), s3 = new THREE.Vector3(), SEG = 96; this.boulders = [];
+    const r = rng(23), T = track, o = {}, m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), p = new THREE.Vector3(), s3 = new THREE.Vector3(), SEG = 144; this.boulders = [];
     for (let g = 0; g < SEG; g++) for (let t = 0; t < 2; t++) {
       const S = src[(g + t) % src.length], cnt = 52, im = new THREE.InstancedMesh(S.geometry, S.material, cnt); let n = 0;
       for (let tr = 0; tr < cnt * 4 && n < cnt; tr++) { const s = (g + r()) / SEG * T.L, w = T.width(s); T.at(s, o); const side = r() < .5 ? -1 : 1, u = side * (r() < .62 ? w * (.72 + r() * .5) : r() * w * .8), x = o.x + o.rx * u, z = o.z + o.rz * u, h = this.height(x, z); if (h < -1.2 || h > 60 || noise(x / 38, z / 38) < -.25) continue;

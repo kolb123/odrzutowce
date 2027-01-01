@@ -18,9 +18,9 @@ FINISH_GRACE = 60.0    # s na dolecenie po pierwszym na mecie
 RESULTS = 14.0
 RACE_LIMIT = 900.0
 CHAT_LEN = 120
-MIN_LAP = 43.0         # s; tor ma 18,3 km, więc szybciej się nie da nawet na samym dopalaczu
-LAP_ROAD = 14000.0     # m (razem z tajnymi skrótami), które maszyna musi naprawdę przelecieć, żeby okrążenie trafiło do rekordów
-RECORDS = Path(__file__).parent / "rekordy.json"
+MIN_LAP = 62.0         # s; tor ma 28 km, więc szybciej się nie da nawet na samym dopalaczu
+LAP_ROAD = 21000.0     # m (razem z tajnymi skrótami), które maszyna musi naprawdę przelecieć, żeby okrążenie trafiło do rekordów
+RECORDS = Path(__file__).parent / "rekordy-2.json"   # czasy z krótszego toru zostają w rekordy.json
 mimetypes.add_type("text/javascript", ".js")
 mimetypes.add_type("model/gltf-binary", ".glb")
 
