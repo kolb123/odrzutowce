@@ -58,26 +58,26 @@ export class Course {
   }
   arch(two) {
     const s = this.s0, h = 74 + this.r() * 18; const u = (this.r() - .5) * 44; this.archAt(s, h, 15, 12); this.pass(s, u, 34);
-    if (two) { this.archAt(s + 210, h + 26, 13, -14); this.archAt(s + 330, h - 8, 11, 8); this.pass(s + 210, u * .4, 38); this.pass(s + 330, u * .2, 34); }
+    if (two) { this.archAt(s + 220, h + 26, 13, -14); this.archAt(s + 355, h - 8, 11, 8); this.pass(s + 220, u * .4, 38); this.pass(s + 355, u * .2, 34); }
   }
   pillars() {
-    const s = this.s0, side = this.r() < .5 ? 1 : -1, w = T.width(s), list = [[-170, -.46], [-20, .43], [-35, -.64], [215, -.16], [225, .86]];
+    const s = this.s0, side = this.r() < .5 ? 1 : -1, w = T.width(s), list = [[-270, -.46], [-30, .46], [-50, -.66], [325, -.18], [340, .88]];
     for (const [ds, f] of list) {
       const u = f * w * side, h = 92 + this.r() * 60, r = 8.5 + this.r() * 5, bx = (this.r() - .5) * 16, a = place(s + ds, u, -20);
       const cap = this.r() < .6, path = t => V(a.x + bx * t * t + noise(t * 2, u) * 6, a.y + (h + 6) * t, a.z + noise(u, t * 2) * 6);
       this.solid(s + ds - 45, s + ds + 45, this.rockTube(path, t => t > .995 ? .05 : r * (1.5 - .8 * Math.pow(t, .55)) * (cap && t > .84 ? 1.75 * Math.sqrt(Math.max(.02, 1 - ((t - .92) / .08) ** 2 * .9)) : 1), { segs: 130, sides: 46, amp: .30, k: .84 }));
     }
-    this.pass(s - 170, .06 * w * side, 38); this.pass(s - 20, -.08 * w * side, 38); this.pass(s + 170, .30 * w * side, 38); this.pass(s + 260, .32 * w * side, 36);
+    this.pass(s - 270, .06 * w * side, 38); this.pass(s - 30, -.08 * w * side, 38); this.pass(s + 270, .32 * w * side, 38); this.pass(s + 380, .34 * w * side, 36);
   }
   slab() {
     const s = this.s0, side = this.r() < .5 ? 1 : -1, w = T.width(s);
-    [[-120, side], [150, -side]].forEach(([ds, d]) => {
-      const a = place(s + ds - 25, -d * w * .74, -8), b = place(s + ds + 25, d * (w + 44), 184);
+    [[-195, side], [235, -side]].forEach(([ds, d]) => {
+      const a = place(s + ds - 25, -d * w * 1.02, -8), b = place(s + ds + 25, d * (w + 44), 184);
       this.solid(s + ds - 70, s + ds + 70, this.rockTube(t => V(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t), t => 12.5 + 4 * Math.sin(t * 3), { segs: 170, amp: .32, k: .86 }));
-      this.pass(s + ds, d * w * .22, 22);
+      this.pass(s + ds, d * w * .30, 24);
     });
   }
-  spurs(two) { const a = two ? -1 : 1, s = this.s0; this.pass(s - 160, -a * T.width(s) * .40, 34); this.pass(s + 190, a * T.width(s) * .40, 34); }
+  spurs(two) { const a = two ? -1 : 1, s = this.s0; this.pass(s - 250, -a * T.width(s) * .24, 34); this.pass(s + 290, a * T.width(s) * .24, 34); }
 
   tunnel() {
     const len = 170 + this.r() * 90, a = this.s0 - len / 2, Ri = 51, Rh = 64, W = T.width(this.s0) + 46, top = 128, P = [], I = [], seed = this.r() * 40, SN = Math.round(len / 2.6), FN = 110, JN = 34;
@@ -119,7 +119,7 @@ export class Course {
       const sh = new THREE.Shape(); sh.moveTo(-.7, 0); sh.bezierCurveTo(-1.9, 6, -2.2, 9, -1.6, 14); sh.lineTo(-.25, 41); sh.lineTo(.25, 41); sh.lineTo(1, 12); sh.lineTo(.7, 0);
       this.blade = new THREE.ExtrudeGeometry(sh, { depth: .5, bevelEnabled: true, bevelSize: .15, bevelThickness: .3, bevelSegments: 2 }); this.blade.translate(0, 0, -.25);
     }
-    [[-110, -.46, 82], [60, .44, 90], [230, -.40, 80]].forEach(([ds, f, hub], i) => {
+    [[-165, -.48, 82], [85, .46, 90], [345, -.44, 80]].forEach(([ds, f, hub], i) => {
       const s = this.s0 + ds, u = f * w, base = place(s, u, -20), o = T.at(s, {}), yaw = Math.atan2(-o.tx, -o.tz), h = place(s, u, hub), g = new THREE.CylinderGeometry(1.5, 3.1, hub + 20, 28); g.translate(base.x, (hub - 20) / 2, base.z); this.add(g, this.mat.white);
       const n = new THREE.CapsuleGeometry(1.9, 7, 6, 16).rotateX(Math.PI / 2); const nm = this.add(n, this.mat.white); nm.position.copy(h).y += .6; nm.rotation.y = yaw;
       const rot = new THREE.Group(); rot.position.copy(h); rot.position.x += -o.tx * 5.4; rot.position.z += -o.tz * 5.4; rot.position.y += .6; rot.rotation.order = 'YXZ'; rot.rotation.y = yaw + Math.PI;
@@ -194,5 +194,5 @@ export class Course {
     } return null;
   }
 }
-const SPUR_NEAR = s => PLAN.some((k, i) => { if (!k.startsWith('spurs')) return false; const d = T.wrap(s - slot(i) + T.L / 2) - T.L / 2; return d > -420 && d < 240; });
+const SPUR_NEAR = s => PLAN.some((k, i) => { if (!k.startsWith('spurs')) return false; const d = T.wrap(s - slot(i) + T.L / 2) - T.L / 2; return d > -560 && d < 360; });
 function tint(g, c) { const n = g.attributes.position.count, a = []; for (let i = 0; i < n; i++) a.push(c.r, c.g, c.b); g.setAttribute('color', new THREE.Float32BufferAttribute(a, 3)); }

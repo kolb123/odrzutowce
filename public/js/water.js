@@ -1,6 +1,6 @@
 // Woda w ruchu: kilwater, kręgi, bryzgi i kanistry paliwa ukryte pod powierzchnią.
 import * as THREE from 'three';
-import { track as T, noise } from './world.js';
+import { track as T, noise, ARENA } from './world.js';
 
 const V3 = THREE.Vector3, A = new V3(), B = new V3(), rand = (a, b) => a + Math.random() * (b - a), R = () => Math.random() * 2 - 1;
 export const riverU = s => 24 * Math.sin(s / 173) + 9 * Math.sin(s / 61); // środek nurtu
@@ -26,7 +26,7 @@ export class Water {
     Object.assign(this, { scene, world, fx }); this.wakes = new Map(); this.acc = new Map(); this.rings = [];
     const rm = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { ...world.uni, k: { value: 0 } }, vertexShader: 'varying vec2 v; varying vec3 w; void main(){ v = uv * 2. - 1.; vec4 p = modelMatrix * vec4(position, 1.); w = p.xyz; gl_Position = projectionMatrix * viewMatrix * p; }', fragmentShader: 'varying vec2 v; varying vec3 w; uniform sampler2D tNoise; uniform float k; void main(){ float r = length(v), n = texture2D(tNoise, w.xz * .13).r; float a = smoothstep(.55, .85, r + (n - .5) * .3) * smoothstep(1., .90, r) + smoothstep(.75, .1, r) * .7 * (1. - k); gl_FragColor = vec4(vec3(.82, .85, .83), clamp(a * smoothstep(.28, .6, n + .25) * (1. - k) * 1.1, 0., .9)); }' });
     for (let i = 0; i < 10; i++) { const m = new THREE.Mesh(new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), rm.clone()); m.material.uniforms = { ...world.uni, k: { value: 1 } }; m.visible = false; m.renderOrder = 2; scene.add(m); this.rings.push({ m, t: 9, s: 1 }); }
-    this.makePods();
+    if (ARENA) this.pods = []; else this.makePods(); // kanistry są tylko w rzece kanionu
   }
   wet(p) { return this.world.height(p.x, p.z) < -.4; }
   ring(p, s) { const q = this.rings.reduce((a, b) => a.t > b.t ? a : b); q.t = 0; q.s = s; q.m.position.set(p.x, .13, p.z); q.m.rotation.y = Math.random() * 6; }

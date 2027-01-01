@@ -42,30 +42,29 @@
 </div>
 
 <main id="menu">
-  <header><h1>Canyon 900</h1><p>Jet racing just above the canyon floor.</p></header>
+  <header><h1>Canyon 900</h1><p id="tagline">Jet racing just above the canyon floor.</p></header>
   <form id="form">
+    <div id="maps" role="group" aria-label="Map"><button type="button" data-map="canyon"><b>Canyon</b><small>race</small></button><button type="button" data-map="fields"><b>Green fields</b><small>dogfight</small></button></div>
     <div class="row"><label for="name">Your nickname</label><input id="name" maxlength="16" autocomplete="off" spellcheck="false" placeholder="Pilot"></div>
     <div id="jet"><button type="button" id="jprev" aria-label="Previous jet">‹</button><div aria-live="polite"><b id="jname"></b><small id="jinfo"></small></div><button type="button" id="jnext" aria-label="Next jet">›</button><div id="jstats"></div></div>
     <fieldset><legend>Jet color</legend><div id="colors"></div></fieldset>
     <div class="two">
-      <div class="row"><label for="ctl">Controls</label><select id="ctl"><option value="keys">Keyboard</option><option value="mouse">Mouse</option></select></div>
+      <div class="row"><label for="ctl">Controls</label><select id="ctl"><option value="keys">Keyboard</option><option value="mouse">Mouse (stick)</option><option value="aim">War Thunder</option></select></div>
       <div class="row"><label for="qual">Graphics</label><select id="qual"><option value="auto">Automatic</option><option value="0">Low</option><option value="1">Medium</option><option value="2">High</option></select></div>
     </div>
-    <label class="chk"><input type="checkbox" id="assist" checked><span>Flight assist <small>the jet banks and levels itself</small></span></label>
+    <div class="two">
+      <div class="row"><label for="clouds">Clouds</label><select id="clouds"><option value="auto">Automatic</option><option value="0">Off</option><option value="1">Light</option><option value="2">Full</option></select></div>
+      <div class="row"><span class="lb">Keys</span><button type="button" id="keysbtn">Key bindings</button></div>
+    </div>
+    <div class="row" id="sensrow" hidden><label for="sens">Mouse sensitivity</label><input type="range" id="sens" min="0.3" max="2.5" step="0.1"></div>
+    <p id="ctlhint" hidden>Point with the mouse and the jet flies there by itself. Nothing needs to be held.</p>
+    <label class="chk"><input type="checkbox" id="assist" checked><span>Flight assist <small>holds your attitude, keeps you off the ground and walls</small></span></label>
     <label class="chk"><input type="checkbox" id="invert"><span>Inverted pitch <small>W and moving the mouse up lower the nose</small></span></label>
+    <p id="gpu" hidden>The browser is using the weak graphics chip built into the processor. If this computer also has a GeForce or Radeon RX card, open Windows Settings › Display › Graphics, set this browser to High performance and restart it.</p>
     <button id="fly" type="submit" disabled><span id="flytext">Loading</span><i id="bar"></i></button>
     <p id="online"></p>
   </form>
-  <dl id="keys">
-    <div><dt><kbd>A</kbd><kbd>D</kbd></dt><dd>turn</dd></div><div><dt><kbd>W</kbd><kbd>S</kbd></dt><dd>up, down</dd></div>
-    <div><dt><kbd>Shift</kbd></dt><dd>afterburner</dd></div><div><dt><kbd>Space</kbd></dt><dd>brake</dd></div>
-    <div><dt><kbd>C</kbd></dt><dd>camera</dd></div><div><dt><kbd>V</kbd></dt><dd>look back</dd></div>
-    <div><dt><kbd>R</kbd></dt><dd>back to track</dd></div><div><dt><kbd>Q</kbd><kbd>E</kbd></dt><dd>slip</dd></div>
-    <div><dt><kbd>Z</kbd></dt><dd>barrel roll</dd></div><div><dt><kbd>F</kbd></dt><dd>colored smoke</dd></div>
-    <div><dt><kbd>X</kbd></dt><dd>eject</dd></div><div><dt><kbd>T</kbd></dt><dd>chat</dd></div>
-    <div><dt><kbd>1</kbd>–<kbd>4</kbd></dt><dd>reactions</dd></div><div><dt><kbd>Tab</kbd></dt><dd>records</dd></div>
-    <div><dt><kbd>M</kbd></dt><dd>sound</dd></div><div><dt><kbd>Esc</kbd></dt><dd>menu</dd></div>
-  </dl>
+  <dl id="keys"></dl>
 </main>
 <noscript>This game needs JavaScript enabled.</noscript>
 <script type="module" src="js/main.js"></script>

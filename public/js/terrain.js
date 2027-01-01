@@ -1,5 +1,8 @@
 // Matematyka świata: szum, tor, wysokość terenu i siatka ścian. Bez Three.js, bo liczą to też wątki (worker.js).
-export const SIZE = 8192, HALF = SIZE / 2;
+/** Mapa z adresu strony: ?map=fields to płaska okolica do walki, bez parametru jest kanion. */
+export const ARENA = new URLSearchParams(globalThis.location?.search ?? '').get('map') === 'fields';
+export const SCALE = 1.6;                      // długość i promienie zakrętów względem pierwszej wersji toru (18,3 km)
+export const SIZE = 12288, HALF = SIZE / 2, MAP = ARENA ? 1024 : SIZE / 8; // MAP: bok tekstury z cieniami, 8 m na piksel
 export const CELL = 4, N = SIZE / CELL + 1;          // siatka wysokości co 4 m
 const DS = 8;                                  // krok próbek toru
 export const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -29,15 +32,15 @@ export const fbm = (x, y, o) => { let s = 0, a = .5; for (let i = 0; i < o; i++)
 export const noise3 = (x, y, z) => (noise(x + y * .53, z - y * .31) + noise(y + z * .47 + 40, x - z * .29) + noise(z + x * .41 + 80, y - x * .37)) / 1.8;
 
 // Kolejność przeszkód na trasie; odcinki co STEP metrów
-export const PLAN = ['start', 'arch', 'pillars', 'spurs', 'spurs2', 'bridge', 'turbines', 'arch', 'tunnel', 'cable', 'pillars', 'slab', 'spurs2', 'spurs', 'arch2', 'bridge',
+export const PLAN = ARENA ? Array(28).fill('open') : ['start', 'arch', 'pillars', 'spurs', 'spurs2', 'bridge', 'turbines', 'arch', 'tunnel', 'cable', 'pillars', 'slab', 'spurs2', 'spurs', 'arch2', 'bridge',
   'turbines', 'tunnel', 'pillars', 'cable', 'slab', 'spurs', 'arch', 'pillars', 'spurs2', 'tunnel', 'arch2', 'open'];
 
 // ---- tor --------------------------------------------------------------
-const HARM = [[2, 413, 4.36], [3, 271, .1], [5, 303, 3.02], [7, 107, 3.5]];
+const HARM = ARENA ? [] : [[2, 430, 4.36], [3, 320, .1], [5, 205, 3.02], [7, 45, 3.5]]; // mało wysokich składowych = długie, łagodne zakręty (promień od ok. 1300 m)
 export const track = (() => {
   const M = 20000, pts = [], len = [0];
   for (let i = 0; i <= M; i++) {
-    const t = i / M * Math.PI * 2; let r = 2550; for (const [k, a, p] of HARM) r += a * Math.sin(k * t + p);
+    const t = i / M * Math.PI * 2; let r = 2550; for (const [k, a, p] of HARM) r += a * Math.sin(k * t + p); r *= SCALE;
     pts.push([r * Math.cos(t), r * Math.sin(t)]);
     if (i) len.push(len[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
   }
@@ -65,19 +68,21 @@ export const track = (() => {
     o.i = bi; o.s = wrap(bi * ds + dx * TX[bi] + dz * TZ[bi]); o.u = -dx * TZ[bi] + dz * TX[bi]; return o;
   };
   const pn = (s, f, seed) => { const a = s / L * Math.PI * 2; return noise(Math.cos(a) * f + seed, Math.sin(a) * f + seed * 1.7); };
-  const base = s => 72 + 24 * pn(s, 9, 13.3), tun = PLAN.flatMap((k, i) => k === 'tunnel' ? [i * L / PLAN.length] : []);
+  const base = s => ARENA ? 1e5 : 84 + 22 * pn(s, 9, 13.3), tun = PLAN.flatMap((k, i) => k === 'tunnel' ? [i * L / PLAN.length] : []);
   const width = s => { let w = base(s); for (const t of tun) { let d = Math.abs(wrap(s) - t); d = Math.min(d, L - d); if (d < 330) w += (Math.max(w, 112) - w) * (1 - smooth(165, 330, d)); } return w; }; // w tunelach kanion jest szerszy niż sam tunel
-  const rim = s => 172 + 48 * pn(s, 4, 31.7);
+  const rim = s => ARENA ? 1e5 : 172 + 48 * pn(s, 4, 31.7);
   return { L, n, ds, X, Z, TX, TZ, K, at, project, wrap, width, rim };
 })();
 
 // Ostrogi skalne wchodzące w kanion naprzemiennie (slalom). side: +1 = prawa ściana.
 export const SPURS = [];
 export function spurs(list) { SPURS.push(...list); }
+/** Wolne miejsce od osi toru do ściany po danej stronie, razem z ostrogami. */
+export function room(s, side) { const T = track; let w = T.width(s); for (const p of SPURS) if (p.side === side) { const d = Math.abs(T.wrap(s - p.s + T.L / 2) - T.L / 2); if (d < 150) w = Math.min(w, p.reach + Math.max(0, d - 60) * 1.1); } return w; }
 
 
 export const STEP = track.L / PLAN.length, slot = i => i * STEP;
-PLAN.forEach((k, i) => { if (k.startsWith('spurs')) { const a = k === 'spurs' ? 1 : -1, s = slot(i); spurs([{ s: s - 160, side: a, reach: 10 }, { s: s + 190, side: -a, reach: 16 }]); } });
+PLAN.forEach((k, i) => { if (k.startsWith('spurs')) { const a = k === 'spurs' ? 1 : -1, s = slot(i); spurs([{ s: s - 250, side: a, reach: 42 }, { s: s + 290, side: -a, reach: 46 }]); } });
 
 // ---- wysokość terenu --------------------------------------------------
 function bench(h, S, a, b) { const q = h / S, f = q - Math.floor(q); return S * (Math.floor(q) + smooth(a, b, f)); }
@@ -128,7 +133,7 @@ export function heightRows(j0, j1, { near, dist }) {
 }
 
 // ---- wstęga kanionu: gęsta siatka wzdłuż toru z półkami i szczelinami ----
-export const RIB = { U: 200, M: 120, rows: 48, chunks: 128 }; RIB.W = RIB.M * 2 + 1; RIB.ds = track.L / (RIB.rows * RIB.chunks);
+export const RIB = { U: 200, M: 120, rows: 48, chunks: 192 }; RIB.W = RIB.M * 2 + 1; RIB.ds = track.L / (RIB.rows * RIB.chunks);
 /** Przesunięcie skały wzdłuż normalnej: bryły, warstwy o różnej twardości, pionowe spękania. */
 /** Bloki piaskowca: warstwy pocięte pionowymi spękaniami, każdy blok trochę wysunięty albo cofnięty. */
 const hash3 = (a, b, c) => { let h = Math.imul(a, 374761393) ^ Math.imul(b, 668265263) ^ Math.imul(c, 1274126177); h = Math.imul(h ^ (h >>> 13), 1103515245); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };

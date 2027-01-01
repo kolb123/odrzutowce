@@ -1,5 +1,6 @@
 // Czat, szybkie reakcje, rekordy i komunikaty z trasy. create(ctx) zwraca { update(dt, t), event(nazwa, dane) }.
 // Tekst od innych graczy trafia na stronę wyłącznie przez textContent.
+import { lab } from './keys.js';
 import * as THREE from 'three';
 import { COLORS } from './jet.js';
 import { RecordsTable, fmt } from './social-records.js';
@@ -78,7 +79,7 @@ export function create(ctx) {
     event(n, d) { if (n === 'rcrash' && d.name && once('crash ' + d.name, 8) && once('crash', 1.5)) info(`${d.name} crashed`, '#ff4b2e'); if (n === 'lap' && d.time) net.send({ t: 'lap', time: d.time }); order.event(n); },
     update(dt, t) {
       clock += dt; const room = ctx.room(); if (!room) return; if (!net.ok) known = null;
-      if ((since += dt) > .2) { since = 0; if (net.ok) people(room); order.update(t, room); table.laps = room.laps; if (!hinted && ctx.flying()) { hinted = true; info('T: chat   1–4: reactions   Tab: records', null, 9); } }
+      if ((since += dt) > .2) { since = 0; if (net.ok) people(room); order.update(t, room); table.laps = room.laps; if (!hinted && ctx.flying()) { hinted = true; info(`${lab('chat')}: chat   ${['r1', 'r2', 'r3', 'r4'].map(i => lab(i)).join(' ')}: reactions   ${lab('records')}: records`, null, 9); } }
       if (bubbles.size) { const now = performance.now(), list = ctx.others(), cam = ctx.camera; for (const [id, b] of bubbles) {
         if (now > b.till) { b.e.remove(); bubbles.delete(id); continue; } const p = id === net.id ? (me.dead ? null : me.pos) : list.find(o => o.id === id)?.pos; let on = false;
         if (p) { const d = V.copy(p).distanceTo(cam.position); V.y += 4 + d * .018; V.project(cam); on = V.z < 1 && d > 9 && d < 2500; if (on) b.e.style.transform = `translate(${((V.x * .5 + .5) * innerWidth - 19).toFixed(1)}px,${((-V.y * .5 + .5) * innerHeight - 48).toFixed(1)}px) scale(${Math.min(1, .35 + (now - b.till + 3200) / 260).toFixed(2)})`; } b.e.style.display = on ? '' : 'none';

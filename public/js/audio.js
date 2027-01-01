@@ -55,7 +55,8 @@ export class Sound {
     const s = this.c.createWaveShaper(), n = 4097, v = new Float32Array(n); for (let i = 0; i < n; i++) { const x = i / (n - 1) * 2 - 1, a = Math.abs(x) * 2; v[i] = Math.sign(x) * (a < .7 ? a : .7 + .27 * Math.tanh((a - .7) / .27)); }
     s.curve = v; return s;
   }
-  set(p, v, t = .08) { if (Number.isFinite(v)) p.setTargetAtTime(v, this.c.currentTime, t); }
+  /** Zmienia parametr najwyżej ok. 20 razy na sekundę i tylko przy słyszalnej różnicy. Wysyłanie tego co klatkę zabierało 20% czasu procesora i rosło z czasem gry. */
+  set(p, v, t = .08) { if (!Number.isFinite(v)) return; const now = this.c.currentTime, q = (this.sent ??= new WeakMap()).get(p); if (q && (now - q.at < .045 || Math.abs(v - q.v) <= Math.abs(q.v) * .006 + 1e-5)) return; this.sent.set(p, { v, at: now }); p.setTargetAtTime(v, now, t); }
   pitch(t, fr, k) { for (const o of t.o) this.set(o.frequency, fr, k); }
   level() { if (this.c) this.set(this.out.gain, this.on && !document.hidden ? VOL : 0, .05); }
   mute() { this.on = !this.on; this.level(); return this.on; }
@@ -77,7 +78,7 @@ export class Sound {
     this.pitch(this.drone, 48 + v * 62 + ab * 14 - Math.min(8, load * .7), .18); this.set(this.drone.f.frequency, 220 + v * 240 + ab * 160); this.set(this.drone.g.gain, a * (.09 + v * .07 + ab * .05));
     this.pitch(this.whine, 700 + v * 1500 + ab * 180, .22); this.set(this.whine.f.frequency, 1100 + v * 1700); this.set(this.whine.g.gain, a * .022);
     this.set(this.wind.g.gain, a * (v * v * .34 + load * .026 + (st.near < 16 ? .22 : 0))); this.set(this.wind.f.frequency, 800 + v * 1300 + Math.abs(st.n) * 60);
-    this.set(this.shake.gain, a * clamp((Math.abs(st.n) - 6) / 8, 0, 1) * .34, .12);
+    this.set(this.shake.gain, a * clamp((Math.abs(st.n) - 5) / 5, 0, 1) * .34, .12);
     // otoczenie: blisko skał słychać odbicia, w tunelu dochodzi krótki rezonans rury
     const wall = clamp((30 - st.near) / 24, 0, 1), tube = clamp(st.inside ?? 1 - Math.abs(t - this.tunnel) / .7, 0, 1);
     this.set(this.send.gain, a * Math.min(.34, wall * .16 + tube * .26), .15); this.set(this.tube.gain, a * tube * .55, .1);
