@@ -439,6 +439,7 @@ class Arena(Game):
         if kind == "spawn":
             if p.alive: return
             p.hp, p.alive, p.safe, p.hurt_by = 100.0, True, t + SAFE, None; self.cast({"t": "hp", "id": p.id, "hp": 100, "by": 0}); self.stale = True
+            p.slots, p.flares = [0.0] * MISSILES, [0.0] * FLARES; p.sock.send(p.ammo(t))   # nowa maszyna startuje z pełnym zapasem
         elif kind == "down":
             if p.alive: self.fell(p, p.hurt_by if t - p.hurt_at < 12 else None, "crash", t)
         elif kind == "hit":
