@@ -40,7 +40,8 @@ const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), .22, .6, 1.6);
 const view = new SceneBlurPass(scene, cam); composer.addPass(view); composer.addPass(bloom); composer.addPass(new OutputPass());
 const SCALE = [1, .85, .72, .62], res = { i: 0, lock: false, wait: 12, up: 0, base: 0 }; let quality = 2, detail = 1.3;
 function setQuality(q) { quality = q; detail = [.55, .9, 1.4][q]; const s = [1024, 2048, 4096][q]; if (sun.shadow.mapSize.x !== s) { sun.shadow.mapSize.set(s, s); sun.shadow.map?.dispose(); sun.shadow.map = null; } bloom.enabled = q > 0; view.samples = [0, 2, 4][q]; if (cockpit) cockpit.samples = [0, 2, 4][q]; view.steps = [7, 11, 18][q]; world?.setLite(q === 0); resize(); }
-function resize() { const w = innerWidth, h = innerHeight, d = Math.min(devicePixelRatio, [.7, 1, 1.5][quality]) * SCALE[res.i]; renderer.setPixelRatio(d); composer.setPixelRatio(d); renderer.setSize(w, h, false); composer.setSize(w, h); cam.aspect = w / h; cam.updateProjectionMatrix(); }
+/** Automat zmniejsza tylko obraz liczony w środku, a płótno na ekranie zostaje bez zmian: jego przestawienie w locie pokazywało na chwilę pustą klatkę. */
+function resize() { const w = innerWidth, h = innerHeight, d = Math.min(devicePixelRatio, [.7, 1, 1.5][quality]), to = `${w} ${h} ${d}`; if (to !== res.to) { res.to = to; renderer.setPixelRatio(d); renderer.setSize(w, h, false); } composer.setPixelRatio(d * SCALE[res.i]); composer.setSize(w, h); cam.aspect = w / h; cam.updateProjectionMatrix(); }
 addEventListener('resize', resize);
 /** Laptopy mają często dwie karty, a przeglądarka wybiera tę słabszą, wbudowaną w procesor. */
 const gpu = (() => { const gl = renderer.getContext(), d = gl.getExtension('WEBGL_debug_renderer_info'); return String(gl.getParameter(d ? d.UNMASKED_RENDERER_WEBGL : gl.RENDERER)); })(), weak = /Radeon(\(TM\))?( Vega \d+| \d{3}M)? Graphics|Intel(?!.*Arc)|SwiftShader|Basic Render|llvmpipe/i.test(gpu), autoQ = weak ? 0 : 2;
@@ -320,8 +321,9 @@ function tick(dt, ms = performance.now()) {
   hud(dt, now);
 }
 function frame(ms) {
-  requestAnimationFrame(frame); const raw = (ms - last) / 1000; last = ms; const dt = clamp(raw, .0005, .1); tick(dt, ms); composer.render(dt);
-  if (raw < .5) { fpsT += raw; fpsN++; } if (fpsT > 3) { G.fps = fpsN / fpsT; if (set.qual === 'auto' && flying && document.hasFocus()) tune(G.fps); fpsT = fpsN = 0; }
+  requestAnimationFrame(frame); const raw = (ms - last) / 1000; last = ms; const dt = clamp(raw, .0005, .1);
+  if (raw < .5) { fpsT += raw; fpsN++; } if (fpsT > 3) { G.fps = fpsN / fpsT; if (set.qual === 'auto' && flying && document.hasFocus()) tune(G.fps); fpsT = fpsN = 0; } // przed rysowaniem: zmiana jakości czyści obraz, więc ta sama klatka musi go od razu wypełnić
+  tick(dt, ms); composer.render(dt);
 }
 
 // ---- start -------------------------------------------------------------------
@@ -334,6 +336,6 @@ async function boot() {
   bar(.98, 'Warming up the engines'); await new Promise(r => setTimeout(r)); linePose(line, 190, 0, 4, me.pose); camera(.016, 0); if (renderer.compileAsync) await Promise.race([renderer.compileAsync(scene, cam), new Promise(r => setTimeout(r, 9000))]);
   net = new Net({ room: onRoom, snap: m => { for (const id in m.p) others.get(+id)?.push(m.p[id]); }, bye: m => { const o = others.get(m.id); if (o) { o.dispose(); others.delete(m.id); } }, full: () => note('The server is full', 9), link: ok => { if (!ok) { $('online').textContent = 'No connection to the server'; for (const o of others.values()) o.dispose(); others.clear(); } } });
   combat?.listen(net.on); ready = true; loadExtras(); hello(); $('fly').disabled = false; $('flytext').textContent = 'Fly'; last = performance.now(); requestAnimationFrame(frame);
-  if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) window.gra = { aim, combat, cockpit, sam, secrets, blasts, parts, water, pilot, eject, ST, sfx, wrecks, jets, pickJet, crash,  linePose, mkPose, V3, G, T, world, course, flight, me, others, net, set, renderer, cam, tick, composer, view, keys: key, get bots() { return bots; }, get room() { return room; }, setQuality, scene }; // podgląd do testów
+  if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) window.gra = { res, resize, tune, aim, combat, cockpit, sam, secrets, blasts, parts, water, pilot, eject, ST, sfx, wrecks, jets, pickJet, crash,  linePose, mkPose, V3, G, T, world, course, flight, me, others, net, set, renderer, cam, tick, composer, view, keys: key, get bots() { return bots; }, get room() { return room; }, setQuality, scene }; // podgląd do testów
 }
 boot().catch(e => { console.error(e); $('flytext').textContent = 'The game failed to load'; $('online').textContent = String(e?.message ?? e); });
