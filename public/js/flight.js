@@ -14,7 +14,7 @@ export class Flight {
   /** Osiągi i punkty kolizji konkretnej maszyny. */
   setJet(spec, meta) { this.k = spec ?? { speed: 1, accel: 1, turn: 1, roll: 1 }; const h = meta?.half ?? 6.4, a = meta?.nose ?? 9.5, b = meta?.tail ?? 8.5, t = meta?.tip ?? [6.4, 0, 3]; this.pts = [[0, 0, 0, 1], [0, -.1, a - 1.4, .45], [-h + .25, t[1], -t[2] + .8, .35], [h - .25, t[1], -t[2] + .8, .35], [0, .2, -b + 1.4, .9]]; }
   reset(s, u, y, speed) {
-    const o = T.at(s, {}); this.pos.set(o.x + o.rx * u, y, o.z + o.rz * u); this.vel.set(o.tx, 0, o.tz).multiplyScalar(speed); this.up.set(0, 1, 0); this.speed = speed; this.n = 1; this.nCmd = 1; this.ax = this.ay = 0; this.ab = 0; this.roll = this.pitch = 0; this.p = this.pr = this.vx = this.vy = this.alpha = this.beta = 0; this.acc.set(0, 0, 0);
+    const o = T.at(s, {}); this.pos.set(o.x + o.rx * u, y, o.z + o.rz * u); this.vel.set(o.tx, 0, o.tz).multiplyScalar(speed); this.up.set(0, 1, 0); this.speed = speed; this.n = 1; this.nCmd = 1; this.ax = this.ay = 0; this.ab = 0; this.roll = this.pitch = 0; this.p = this.pr = this.pa = this.vx = this.vy = this.alpha = this.beta = 0; this.acc.set(0, 0, 0); this.tb = null;
     this.sub = this.skim = this.dive = 0; this.deep = 0; this.inW = false; this.minV = 120; this.vb = 0; this.vroll = 0; this.fuel ??= 60; this.dead = 0; this.near = 99; this.scrape = 0; this.over = 0; T.project(this.pos.x, this.pos.z, -1, this.pro); this.orient();
   }
   orient() { // dziób = kierunek lotu + kąt natarcia
@@ -31,15 +31,15 @@ export class Flight {
     const spring = (x, vx, to, w) => { const e = Math.exp(-w * dt), d = x - to, c = vx + w * d; return [to + (d + c * dt) * e, (vx - w * c * dt) * e]; };
     [this.ax, this.vx] = spring(this.ax, this.vx, I.x, Math.abs(I.x) > Math.abs(this.ax) ? 12.5 : 10); [this.ay, this.vy] = spring(this.ay, this.vy, I.y, 11);
     if (expert) {
-      const want = this.ax * pMax; this.p += (want - this.p) * (1 - Math.exp(-dt * 9)); rollRate = this.p;
+      const want = this.ax * pMax; this.p += (want - this.p) * (1 - Math.exp(-dt * 6.5)); rollRate = this.p; this.tb = null; this.pa = 0;
       const nT = this.ay >= 0 ? 1 + this.ay * (nMax - 1) : 1 + this.ay * 4; this.n += (clamp(nT * (Math.abs(this.ay) < .03 ? clamp(u.y, .2, 1) : 1), -3, nMax) - this.n) * (1 - Math.exp(-dt * 7)); acc.copy(u).multiplyScalar(this.n * G).addScaledVector(r, I.yaw * 14);
     } else {
       // asysta: gracz zadaje skręt, maszyna najpierw się przechyla, potem „ciągnie”; zakręt bierze się z siły nośnej
       rh.crossVectors(f, UP).normalize(); uh.crossVectors(rh, f); const lim = nMax * G * .97, gam = Math.asin(clamp(f.y, -1, 1)), want = this.ay * (this.ay < 0 ? 1.02 : .74), cx = Math.sign(this.ax) * Math.abs(this.ax) ** 1.18;
       const aL = cx * Math.min(lim, 155 * K.turn) + I.yaw * 12, aV = clamp((want - gam) * 3.8 * v, -240, 124) + G * Math.cos(gam); L.copy(rh).multiplyScalar(aL).addScaledVector(uh, aV); const push = clamp(-this.ay, 0, 1), len = L.length(); if (len > lim * (1 + .65 * push)) L.multiplyScalar(lim * (1 + .65 * push) / len);
-      const phi = Math.atan2(L.dot(rh), Math.max(L.dot(uh), 8 + Math.abs(aL) * .15)), cur = Math.atan2(u.dot(rh), u.dot(uh)); let e = phi - cur; if (e > Math.PI) e -= 2 * Math.PI; if (e < -Math.PI) e += 2 * Math.PI;
-      // regulator przechylenia z hamowaniem przed celem: bez drgań i przestrzelenia
-      const pw = Math.sign(e) * Math.min(pMax, Math.sqrt(2 * 26 * K.roll * Math.abs(e)) * .82, Math.abs(e) * 10.5); this.p += (pw - this.p) * (1 - Math.exp(-dt * 17)); rollRate = this.p;
+      const phi = Math.atan2(L.dot(rh), Math.max(L.dot(uh), 8 + Math.abs(aL) * .15)), cur = Math.atan2(u.dot(rh), u.dot(uh)), wrap = a => a - 2 * Math.PI * Math.round(a / (2 * Math.PI)); this.tb = this.tb === null ? cur : wrap(this.tb + wrap(phi - this.tb) * (1 - Math.exp(-dt * 12))); const e = wrap(this.tb - cur);
+      // przechylenie narasta i wygasa łagodnie: ograniczone jest przyspieszenie obrotu, a nie tylko jego prędkość
+      const pw = Math.sign(e) * Math.min(pMax * .88, Math.sqrt(2 * 17 * K.roll * Math.abs(e)) * .85, Math.abs(e) * 5.6), am = 25 * K.roll; this.pa += (clamp((pw - this.p) * 14, -am, am) - this.pa) * (1 - Math.exp(-dt * 30)); this.p += this.pa * dt; rollRate = this.p;
       const nT = clamp(L.dot(u) / G, -3.2 - 18 * push, nMax); this.n += (nT - this.n) * (1 - Math.exp(-dt * 14)); acc.copy(u).multiplyScalar(this.n * G); tmp.copy(L).sub(acc); acc.addScaledVector(tmp, .30);
     }
     const aT = clamp(this.n * 1.0 * (230 / Math.max(150, v)) ** 1.2, -4, 14) * Math.PI / 180; this.alpha += (aT - this.alpha) * (1 - Math.exp(-dt * 9)); this.beta += (I.yaw * .07 + this.p * .010 - this.beta) * (1 - Math.exp(-dt * 6));

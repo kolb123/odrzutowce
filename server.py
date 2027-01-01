@@ -68,11 +68,11 @@ class Records:
         except FileNotFoundError: return
         except (ValueError, RecursionError):          # uszkodzony plik odkładamy na bok, nie kasujemy
             bad = self.path.with_name(self.path.stem + "-uszkodzone.json")
-            try: os.replace(self.path, bad); print(f"Plik rekordów był uszkodzony. Kopia: {bad.name}. Zaczynam nową tabelę.", flush=True)
+            try: os.replace(self.path, bad); print(f"The records file was damaged. Copy: {bad.name}. Starting a new table.", flush=True)
             except OSError: self.locked = True
             return
         except OSError as e:                           # nie da się odczytać: nie nadpisujemy
-            self.locked = True; print(f"Nie mogę odczytać rekordów ({e}). Nowe nie będą zapisywane.", flush=True); return
+            self.locked = True; print(f"Cannot read the records ({e}). New ones will not be saved.", flush=True); return
         if not isinstance(raw, dict): return
         races = raw.get("races") if isinstance(raw.get("races"), dict) else {}
         self.laps = self.tidy(raw.get("laps"), MIN_LAP)
@@ -115,7 +115,7 @@ class Records:
         try: self.write(json.dumps({"laps": self.laps, "races": self.races}, ensure_ascii=False, indent=1))
         except OSError as e:
             self.dirty = True
-            if not self.warned: self.warned = True; print(f"Nie mogę zapisać rekordów ({e}). Spróbuję ponownie.", flush=True)
+            if not self.warned: self.warned = True; print(f"Cannot save the records ({e}). Will try again.", flush=True)
 
     async def keeper(self):
         while True:
@@ -371,7 +371,7 @@ def die_with_me(pid):
     info = Extended(); info.basic.flags = 0x2000          # KILL_ON_JOB_CLOSE
     job = die_with_me.job = k.CreateJobObjectW(None, None)
     ok = k.SetInformationJobObject(job, 9, ctypes.byref(info), ctypes.sizeof(info)) and k.AssignProcessToJobObject(job, k.OpenProcess(0x0101, False, pid))
-    if not ok: print("Uwaga: po zamknięciu gry sprawdź, czy cloudflared też się wyłączył.", flush=True)
+    if not ok: print("Note: after closing the game, check that cloudflared has stopped too.", flush=True)
 
 
 async def tunnel(port):
@@ -379,8 +379,8 @@ async def tunnel(port):
     exe = shutil.which("cloudflared") or next((p for p in (os.path.join(os.environ.get(v, ""), "cloudflared", "cloudflared.exe")
                                                for v in ("ProgramFiles(x86)", "ProgramFiles")) if os.path.isfile(p)), None)
     if not exe:
-        print("Brak programu cloudflared. Zainstaluj go: winget install Cloudflare.cloudflared", flush=True); return
-    print("Tworzę link dla znajomych...", flush=True)
+        print("cloudflared is missing. Install it: winget install Cloudflare.cloudflared", flush=True); return
+    print("Creating a link for your friends...", flush=True)
     p = await asyncio.create_subprocess_exec(exe, "tunnel", "--no-autoupdate", "--url", f"http://localhost:{port}",
                                              stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.PIPE)
     die_with_me(p.pid)
@@ -391,10 +391,10 @@ async def tunnel(port):
             if not url and (m := re.search(r"https://[a-z0-9-]+\.trycloudflare\.com", text)): url = m[0]
             if url and not up and "Registered tunnel connection" in text:
                 up = True
-                print(f"\n  LINK DLA ZNAJOMYCH:  {url}\n\n  Działa, dopóki to okno jest otwarte. Po ponownym uruchomieniu będzie inny.", flush=True)
+                print(f"\n  LINK FOR FRIENDS:  {url}\n\n  It works while this window is open. It changes after every restart.", flush=True)
                 if sys.stdout.isatty() and os.name == "nt":
-                    subprocess.run("clip", input=url.encode(), check=False); print("  Skopiowany do schowka.\n", flush=True)
-        print("Tunel się zamknął:\n  " + "\n  ".join(tail), flush=True)
+                    subprocess.run("clip", input=url.encode(), check=False); print("  Copied to the clipboard.\n", flush=True)
+        print("The tunnel closed:\n  " + "\n  ".join(tail), flush=True)
     finally:
         if p.returncode is None: p.terminate()
 
@@ -402,15 +402,15 @@ async def tunnel(port):
 async def main():
     a = argparse.ArgumentParser()
     a.add_argument("--port", type=int, default=8080)
-    a.add_argument("--lan", action="store_true", help="wpuść graczy z tej samej sieci")
-    a.add_argument("--online", action="store_true", help="utwórz publiczny link (cloudflared)")
-    a.add_argument("--rekordy", type=Path, default=RECORDS, help="plik z rekordami")
+    a.add_argument("--lan", action="store_true", help="let players from the same network in")
+    a.add_argument("--online", action="store_true", help="create a public link (cloudflared)")
+    a.add_argument("--rekordy", type=Path, default=RECORDS, help="records file")
     a = a.parse_args()
     try: srv = await asyncio.start_server(client, "0.0.0.0" if a.lan else "127.0.0.1", a.port)
     except OSError:
-        print(f"Port {a.port} jest zajęty. Gra pewnie już działa w innym oknie: zamknij je i spróbuj ponownie."); return
+        print(f"Port {a.port} is in use. The game is probably running in another window: close it and try again."); return
     game.records = Records(a.rekordy)
-    print(f"Gra działa: http://localhost:{a.port}   (Ctrl+C kończy)", flush=True)
+    print(f"Game running: http://localhost:{a.port}   (Ctrl+C to stop)", flush=True)
     try:
         async with srv:
             await asyncio.gather(srv.serve_forever(), game.loop(), game.records.keeper(), *([tunnel(a.port)] if a.online else []))

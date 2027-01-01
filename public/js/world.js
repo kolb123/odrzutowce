@@ -21,16 +21,16 @@ export class World {
 
   async build(progress, low) {
     installChunks(); let got = 0, cnt = 0; const files = this.loadAssets(low, f => { got = f; show(); });
-    const show = () => progress(got * .45 + cnt * .42, got < 1 ? 'Wczytuję skały i niebo' : 'Rzeźbię kanion');
+    const show = () => progress(got * .45 + cnt * .42, got < 1 ? 'Loading rocks and sky' : 'Carving the canyon');
     this.makeNoiseTexture(); await this.compute(f => { cnt = f; show(); }); await files;
-    progress(.88, 'Ustawiam słońce'); await pause(); this.makeMapTexture();
-    progress(.90, 'Składam kanion'); await pause(); this.rock = this.rockMaterial(false); this.rockFar = this.rockMaterial(true);
+    progress(.88, 'Placing the sun'); await pause(); this.makeMapTexture();
+    progress(.90, 'Assembling the canyon'); await pause(); this.rock = this.rockMaterial(false); this.rockFar = this.rockMaterial(true);
     this.makeRibbon(); await this.makeChunks(); this.makeSky(); this.makeWater(); this.makePlants(); this.makeBoulders();
   }
 
   async loadAssets(low, prog) {
     const names = ['sky', 'veg_c', 'veg_n', ...[0, 1, 2, 3, 4].flatMap(i => [`g${i}_c`, `g${i}_n`])]; let done = 0; const total = names.length + 1;
-    const blob = async n => { const r = await fetch(asset(n)); if (!r.ok) throw new Error('Brak pliku ' + n); return r.blob(); }, tick = v => { prog(++done / total); return v; };
+    const blob = async n => { const r = await fetch(asset(n)); if (!r.ok) throw new Error('Missing file ' + n); return r.blob(); }, tick = v => { prog(++done / total); return v; };
     const bmp = n => blob(n + '.webp').then(b => createImageBitmap(b, { imageOrientation: 'flipY', premultiplyAlpha: 'none', colorSpaceConversion: 'none' })).then(tick);
     const rocks = new GLTFLoader().loadAsync(asset('rocks.glb')).then(tick), im = Object.fromEntries(await Promise.all(names.map(async n => [n, await bmp(n)]))); this.rocksGltf = await rocks; this.vegInfo = await (await fetch(asset('veg.json'))).json();
     const S = low ? 1024 : 2048, cv = new OffscreenCanvas(S, S), cx = cv.getContext('2d', { willReadFrequently: true });
@@ -48,7 +48,7 @@ export class World {
     this.H = new Float32Array(N * N); this.rib = []; Object.assign(this, nearest()); let next = 0, done = 0; const total = jobs.length;
     await Promise.all(Array.from({ length: clamp((navigator.hardwareConcurrency || 4) - 1, 2, 10) }, () => new Promise((ok, bad) => {
       const w = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' }), go = () => { if (next >= total) { w.terminate(); return ok(); } w.postMessage({ id: next, ...jobs[next++] }); };
-      w.onerror = e => bad(new Error('Wątek terenu: ' + e.message)); w.onmessage = ({ data: { id, out } }) => { const j = jobs[id]; if (j.kind === 'rows') this.H.set(out, j.a * N); else this.rib[j.a] = out; prog(++done / total); go(); }; go();
+      w.onerror = e => bad(new Error('Terrain worker: ' + e.message)); w.onmessage = ({ data: { id, out } }) => { const j = jobs[id]; if (j.kind === 'rows') this.H.set(out, j.a * N); else this.rib[j.a] = out; prog(++done / total); go(); }; go();
     })));
   }
 

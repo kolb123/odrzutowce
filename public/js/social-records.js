@@ -1,11 +1,11 @@
 // Tabela rekordów pod klawiszem Tab: najlepsze okrążenia i wyścigi o wybranej długości.
 import { JETS } from './jet.js';
 
-export const fmt = t => { if (!Number.isFinite(t)) return '–'; const c = Math.round(t * 100), m = Math.floor(c / 6000); return `${m}:${String(Math.floor(c / 100) % 60).padStart(2, '0')},${String(c % 100).padStart(2, '0')}`; };
+export const fmt = t => { if (!Number.isFinite(t)) return '–'; const c = Math.round(t * 100), m = Math.floor(c / 6000); return `${m}:${String(Math.floor(c / 100) % 60).padStart(2, '0')}.${String(c % 100).padStart(2, '0')}`; };
 const mk = (tag, text, cls) => { const e = document.createElement(tag); if (text !== undefined) e.textContent = text; if (cls) e.className = cls; return e; };
 
 export class RecordsTable {
-  constructor(ctx) { this.ctx = ctx; this.data = { laps: [], races: {} }; this.laps = 2; this.el = mk('section'); this.el.id = 'rec'; this.el.hidden = true; this.el.setAttribute('aria-label', 'Rekordy trasy'); }
+  constructor(ctx) { this.ctx = ctx; this.data = { laps: [], races: {} }; this.laps = 2; this.el = mk('section'); this.el.id = 'rec'; this.el.hidden = true; this.el.setAttribute('aria-label', 'Track records'); }
   set(m) { this.data = { laps: Array.isArray(m.laps) ? m.laps : [], races: m.races ?? {} }; if (!this.el.hidden) this.draw(); }
   show(on) { if (on === !this.el.hidden) return; this.el.hidden = !on; if (on) this.draw(); }
   column(title, rows, empty) {
@@ -14,7 +14,7 @@ export class RecordsTable {
     rows.slice(0, 10).forEach((r, i) => { const tr = mk('tr'); if (String(r.name).toLowerCase() === mine) tr.className = 'me'; tr.append(mk('td', i + 1), mk('td', r.name), mk('td', JETS[r.jet]?.name ?? ''), mk('td', fmt(r.time))); b.append(tr); }); return box;
   }
   draw() {
-    const n = this.laps, cols = mk('div', undefined, 'cols'); cols.append(this.column('Okrążenie', this.data.laps, 'Jeszcze nikt nie ukończył okrążenia.'), this.column(`Wyścig, ${n} ${n === 1 ? 'okrążenie' : n < 5 ? 'okrążenia' : 'okrążeń'}`, this.data.races[n] ?? [], 'Jeszcze nikt nie ukończył takiego wyścigu.'));
-    this.el.replaceChildren(mk('h2', 'Rekordy trasy'), cols, mk('p', 'Liczy się jeden, najlepszy czas na pseudonim. Długość wyścigu ustawiasz przed startem.'));
+    const n = this.laps, cols = mk('div', undefined, 'cols'); cols.append(this.column('Lap', this.data.laps, 'Nobody has finished a lap yet.'), this.column(`Race, ${n} ${n === 1 ? 'lap' : 'laps'}`, this.data.races[n] ?? [], 'Nobody has finished this race yet.'));
+    this.el.replaceChildren(mk('h2', 'Track records'), cols, mk('p', 'Only the best time per nickname counts. Set the race length before the start.'));
   }
 }

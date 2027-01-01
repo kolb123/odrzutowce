@@ -4,14 +4,14 @@ import * as THREE from 'three';
 
 /** Jednorazowe popisy. */
 export const HIT = {
-  barrel2: ['Podwójna beczka', 250], barrel3: ['Potrójna beczka', 500], slalom: ['Slalom', 300], leap: ['Odbicie od wody', 200], dolphin: ['Puszczanie kaczek', 700], late: ['W ostatniej chwili', 350], candle: ['Świeca', 200],
-  arch: ['Pod łukiem', 200], bridge: ['Pod mostem', 150], over: ['Nad mostem', 250], tunnel: ['Przez tunel', 300], turbines: ['Między wiatrakami', 200], cable: ['Pod kolejką', 150], pillars: ['Między iglicami', 200], slab: ['Pod skałą', 200], hair: ['O włos', 200],
-  shower: ['Prysznic', 400], train: ['Nad pociągiem', 400], birds: ['Spłoszone ptaki', 120], balloon: ['Obok balonu', 600],
-  centre: ['Środek bramki', 100], gateRoll: ['Bramka z beczką', 300], gateMach: ['Naddźwiękowa bramka', 200], gateEdge: ['Bramka na żyletkę', 250], allGates: ['Komplet bramek', 2500],
-  evade: ['Unik przed rakietą', 800], pass: ['Wyprzedzenie', 300], lap: ['Okrążenie', 300], clean: ['Czyste okrążenie', 1000], best: ['Najlepsze okrążenie', 500], record: ['Rekord trasy', 2000]
+  barrel2: ['Double barrel roll', 250], barrel3: ['Triple barrel roll', 500], slalom: ['Slalom', 300], leap: ['Water bounce', 200], dolphin: ['Skipping stones', 700], late: ['Last-second pull-up', 350], candle: ['Zoom climb', 200],
+  arch: ['Under the arch', 200], bridge: ['Under the bridge', 150], over: ['Over the bridge', 250], tunnel: ['Through the tunnel', 300], turbines: ['Between the turbines', 200], cable: ['Under the cable car', 150], pillars: ['Between the spires', 200], slab: ['Under the slab', 200], hair: ['By a hair', 200],
+  shower: ['Shower', 400], train: ['Over the train', 400], birds: ['Startled birds', 120], balloon: ['Past the balloon', 600],
+  centre: ['Gate center', 100], gateRoll: ['Barrel roll gate', 300], gateMach: ['Supersonic gate', 200], gateEdge: ['Knife-edge gate', 250], allGates: ['All gates', 2500],
+  evade: ['Missile dodged', 800], pass: ['Overtake', 300], lap: ['Lap', 300], clean: ['Clean lap', 1000], best: ['Best lap', 500], record: ['Track record', 2000]
 };
 /** Popisy ciągłe: punkty na sekundę. */
-export const FLOW = { back: ['Lot na plecach', 140], edge: ['Na żyletkę', 90], heavy: ['Potężne przeciążenie', 80], mach: ['Ponad dźwiękiem', 60], draft: ['W strumieniu', 70], wing: ['Skrzydło w skrzydło', 110], fire: ['Igranie z ogniem', 160] };
+export const FLOW = { back: ['Inverted flight', 140], edge: ['Knife edge', 90], heavy: ['Massive G', 80], mach: ['Supersonic', 60], draft: ['Slipstream', 70], wing: ['Wing to wing', 110], fire: ['Playing with fire', 160] };
 const STREAK = { 5: 250, 10: 600, 15: 1000, 20: 1500 }, PLACE = [0, 3000, 1800, 1000], CSS = `
 #tricks{position:absolute;left:28px;top:274px;margin:0;padding:0;list-style:none;font:600 16px/1.3 Saira,sans-serif;white-space:nowrap}
 #tricks li{animation:trick 1.9s ease-out forwards}#tricks b{color:var(--hot);font:800 20px/1 var(--head)!important;margin-right:7px}
@@ -61,14 +61,14 @@ export function create(ctx) {
 
   function gate(d, f, t) {
     if (!d.ok) { s.gates = 0; return; } const g = course.gates[d.i]; if (Math.abs(f.pro.u - g.u) < 4.5) hit('centre'); if (f.vb) hit('gateRoll'); else if (Math.abs(f.up.y) < .4) hit('gateEdge'); if (f.speed > 343) hit('gateMach');
-    if (STREAK[d.streak]) add(`Seria ${d.streak} bramek`, STREAK[d.streak]); if (++s.gates === course.gates.length) { s.gates = 0; hit('allGates'); }
+    if (STREAK[d.streak]) add(`${d.streak} gate streak`, STREAK[d.streak]); if (++s.gates === course.gates.length) { s.gates = 0; hit('allGates'); }
   }
 
   function finish(t) {
     const run = ++s.races; setTimeout(() => { // miejsce znamy, gdy serwer potwierdzi czas
-      const room = ctx.room(); if (run !== s.races || !room) return; const row = [...document.querySelectorAll('#board li')].findIndex(l => l.classList.contains('me')) + 1; if (row) add(row <= 3 ? `${row}. miejsce` : 'Meta', PLACE[row] ?? 500);
+      const room = ctx.room(); if (run !== s.races || !room) return; const row = [...document.querySelectorAll('#board li')].findIndex(l => l.classList.contains('me')) + 1; if (row) add(row <= 3 ? `Place ${row}` : 'Finish', PLACE[row] ?? 500);
     }, 600);
-    setTimeout(() => { if (run !== s.races) return; const sum = Math.round(ST.total + ST.pts * ST.mul); let old = 0; try { old = +localStorage.getItem('k900.styl') || 0; if (sum > old) localStorage.setItem('k900.styl', sum); } catch { /* prywatne okno */ } ctx.note(sum > old ? `Rekord stylu! ${sum.toLocaleString('pl')} pkt` : `Styl ${sum.toLocaleString('pl')} pkt`, 3); }, 6200);
+    setTimeout(() => { if (run !== s.races) return; const sum = Math.round(ST.total + ST.pts * ST.mul); let old = 0; try { old = +localStorage.getItem('k900.styl') || 0; if (sum > old) localStorage.setItem('k900.styl', sum); } catch { /* prywatne okno */ } ctx.note(sum > old ? `Style record! ${sum.toLocaleString('en')} pts` : `Style ${sum.toLocaleString('en')} pts`, 3); }, 6200);
   }
 
   return {

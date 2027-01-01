@@ -5,13 +5,13 @@ import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { asset, noise, rng } from './world.js';
 import { WIDE, flameGeometry, flameMaterial, nozzleMaterial } from './flame.js';
 
-export const COLORS = [['Szkarłat', '#c4161a'], ['Kobalt', '#1450d2'], ['Limonka', '#8fc412'], ['Pomarańcz', '#ea5a0a'], ['Turkus', '#0fa8a0'], ['Fiolet', '#6b2fc4'], ['Biel', '#e9e8e2'], ['Grafit', '#17191d']];
+export const COLORS = [['Scarlet', '#c4161a'], ['Cobalt', '#1450d2'], ['Lime', '#8fc412'], ['Orange', '#ea5a0a'], ['Turquoise', '#0fa8a0'], ['Violet', '#6b2fc4'], ['White', '#e9e8e2'], ['Graphite', '#17191d']];
 /** Różnice są niewielkie, żeby wygrywał pilot, a nie maszyna. */
 export const JETS = [
-  { id: 'jastrzab', name: 'Jastrząb', info: 'Lekki i zwrotny, jeden silnik', speed: 1, accel: 1, turn: 1.03, roll: 1.1 },
-  { id: 'husarz', name: 'Husarz', info: 'Trudno wykrywalny, mocno przyspiesza', speed: .985, accel: 1.1, turn: 1, roll: .98 },
-  { id: 'wicher', name: 'Wicher', info: 'Delta z kaczkami, najciaśniej skręca', speed: .985, accel: .97, turn: 1.07, roll: 1.12 },
-  { id: 'grom', name: 'Grom', info: 'Ciężki, dwa silniki, najszybszy', speed: 1.03, accel: 1.03, turn: .96, roll: .88 }];
+  { id: 'jastrzab', name: 'Hawk', info: 'Light and agile, single engine', speed: 1, accel: 1, turn: 1.03, roll: 1.1 },
+  { id: 'husarz', name: 'Hussar', info: 'Stealthy, strong acceleration', speed: .985, accel: 1.1, turn: 1, roll: .98 },
+  { id: 'wicher', name: 'Gale', info: 'Canard delta, tightest turns', speed: .985, accel: .97, turn: 1.07, roll: 1.12 },
+  { id: 'grom', name: 'Thunder', info: 'Heavy twin engine, the fastest', speed: 1.03, accel: 1.03, turn: .96, roll: .88 }];
 const v3 = (x, y, z) => new THREE.Vector3(x, y, z), CDN = 'https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/libs/draco/gltf/';
 
 export class JetFactory {

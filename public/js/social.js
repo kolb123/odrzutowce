@@ -5,7 +5,7 @@ import { COLORS } from './jet.js';
 import { RecordsTable, fmt } from './social-records.js';
 import { Order } from './social-order.js';
 
-const REACT = [['👍', 'Brawo'], ['😂', 'Haha'], ['😱', 'O nie'], ['🔥', 'Ogień']], LEN = 120, KEEP = 7, LOG = 40;
+const REACT = [['👍', 'Nice'], ['😂', 'Haha'], ['😱', 'Oh no'], ['🔥', 'Fire']], LEN = 120, KEEP = 7, LOG = 40;
 const CSS = `
 #feed{position:absolute;left:20px;bottom:264px;width:min(312px,42vw);margin:0;padding:0;list-style:none;display:flex;flex-direction:column;justify-content:flex-end;gap:3px;font-size:15px;line-height:1.35;user-select:text}
 #feed li{width:fit-content;max-width:100%;padding:3px 10px 4px 9px;border-left:4px solid var(--c,rgba(255,245,225,.4));border-radius:4px;background:rgba(20,15,12,.62);overflow-wrap:anywhere;transition:opacity .5s}
@@ -23,7 +23,7 @@ const colorOf = i => COLORS[i]?.[1] ?? '#e9e8e2', V = new THREE.Vector3();
 
 export function create(ctx) {
   const { net, hud, me } = ctx, style = el('style'); style.textContent = CSS; document.head.append(style);
-  const feed = el('ol', { id: 'feed' }), input = el('input', { type: 'text', maxLength: LEN, autocomplete: 'off', spellcheck: false, placeholder: 'Napisz do wszystkich' }), left = el('output'), say = el('form', { id: 'say', hidden: true }, input, left), bub = el('div', { id: 'bub' }); feed.setAttribute('role', 'log'); feed.setAttribute('aria-label', 'Czat i komunikaty'); input.setAttribute('aria-label', 'Wiadomość na czacie');
+  const feed = el('ol', { id: 'feed' }), input = el('input', { type: 'text', maxLength: LEN, autocomplete: 'off', spellcheck: false, placeholder: 'Message everyone' }), left = el('output'), say = el('form', { id: 'say', hidden: true }, input, left), bub = el('div', { id: 'bub' }); feed.setAttribute('role', 'log'); feed.setAttribute('aria-label', 'Chat and messages'); input.setAttribute('aria-label', 'Chat message');
   const table = new RecordsTable(ctx); hud.append(feed, say, bub, table.el);
   const order = new Order(ctx, text => info(text)), bubbles = new Map(), quiet = new Map(); let known = null, since = 0, clock = 0, sent = '', hinted = false;
 
@@ -41,7 +41,7 @@ export function create(ctx) {
   const count = () => { left.value = input.value.length > LEN - 30 ? LEN - input.value.length : ''; };
   function open() { say.hidden = false; feed.classList.add('open'); feed.scrollTop = feed.scrollHeight; count(); input.focus(); }
   function close() { say.hidden = true; feed.classList.remove('open'); feed.scrollTop = 0; input.blur(); }
-  function submit() { const text = input.value.trim(); if (!text) return close(); if (!net.ok) return info('Brak połączenia. Wiadomość czeka w polu.', '#ff4b2e'); sent = text; net.send({ t: 'chat', text }); input.value = ''; close(); }
+  function submit() { const text = input.value.trim(); if (!text) return close(); if (!net.ok) return info('No connection. Your message is still in the box.', '#ff4b2e'); sent = text; net.send({ t: 'chat', text }); input.value = ''; close(); }
   const own = new Set(); // klawisze wciśnięte już w polu: trzymany klawisz lotu nie wpisuje „wwww”
   input.addEventListener('keydown', e => { e.stopPropagation(); if (e.repeat && !own.has(e.code)) return e.preventDefault(); own.add(e.code); if (e.isComposing) return; if (e.key === 'Enter') { e.preventDefault(); submit(); } else if (e.key === 'Escape' || e.key === 'Tab') { e.preventDefault(); close(); } });
   input.addEventListener('keyup', e => own.delete(e.code)); // puszczenie klawisza dociera do gry, więc nic się nie zacina
@@ -56,29 +56,29 @@ export function create(ctx) {
 
   // ---- wiadomości z serwera ----
   net.on.chat = m => { message(m, m.text, 11); if (m.id !== net.id) ctx.snd?.tone?.(980, .07, .05, 'sine'); };
-  net.on.slow = () => { info('Za szybko. Poczekaj chwilę i wyślij jeszcze raz.', '#ff4b2e'); if (!input.value) input.value = sent; };
+  net.on.slow = () => { info('Too fast. Wait a moment and send it again.', '#ff4b2e'); if (!input.value) input.value = sent; };
   net.on.react = m => { const r = REACT[m.k]; if (!r) return; message(m, `${r[0]} ${r[1]}`, 4); bubbles.get(m.id)?.e.remove(); const e = el('span', { textContent: r[0] }); e.style.display = 'none'; bub.append(e); bubbles.set(m.id, { e, till: performance.now() + 3200 }); };
   net.on.rec = m => table.set(m);
   net.on.best = m => {
-    const what = m.kind === 'lap' ? 'okrążenia' : `wyścigu (${m.kind} okr.)`, mine = m.id === net.id; if (m.place > 3 && !mine) return;
-    info(m.place === 1 ? `Rekord ${what}: ${m.name} ${fmt(m.time)}` : `${m.name}: ${m.place}. czas ${what}, ${fmt(m.time)}`, '#d8ff3e', 9);
-    if (m.place === 1 && mine) ctx.emit?.('record', m); if (m.place === 1) setTimeout(() => ctx.note(mine ? 'Nowy rekord trasy!' : `Rekord trasy: ${m.name}`, 3), 2400); // po napisie z czasem okrążenia
+    const what = m.kind === 'lap' ? 'lap' : `race (${m.kind} ${m.kind === '1' ? 'lap' : 'laps'})`, mine = m.id === net.id; if (m.place > 3 && !mine) return;
+    info(m.place === 1 ? `Record ${what}: ${m.name} ${fmt(m.time)}` : `${m.name}: #${m.place} ${what} time, ${fmt(m.time)}`, '#d8ff3e', 9);
+    if (m.place === 1 && mine) ctx.emit?.('record', m); if (m.place === 1) setTimeout(() => ctx.note(mine ? 'New track record!' : `Track record: ${m.name}`, 3), 2400); // po napisie z czasem okrążenia
   };
   net.send({ t: 'rec' }); // tabela mogła przyjść, zanim ten moduł się wczytał
 
   // ---- kto wszedł i wyszedł ----
   function people(room) {
     const now = new Map(room.players.map(p => [p.id, p])); if (!known || !now.has(net.id)) { known = new Map([...now.keys()].map(id => [id, { said: true }])); return; }
-    for (const [id, p] of now) { if (id === net.id) continue; const k = known.get(id) ?? { at: clock }; known.set(id, k); if (!k.said && clock - k.at > 1.2) { k.said = true; info(`${p.name} dołącza`, colorOf(p.color)); } k.name = p.name; k.color = p.color; } // chwila zwłoki: najpierw przychodzi domyślny pseudonim
-    for (const [id, k] of known) if (!now.has(id)) { known.delete(id); if (k.said && k.name) info(`${k.name} opuszcza kanion`, colorOf(k.color)); }
+    for (const [id, p] of now) { if (id === net.id) continue; const k = known.get(id) ?? { at: clock }; known.set(id, k); if (!k.said && clock - k.at > 1.2) { k.said = true; info(`${p.name} joined`, colorOf(p.color)); } k.name = p.name; k.color = p.color; } // chwila zwłoki: najpierw przychodzi domyślny pseudonim
+    for (const [id, k] of known) if (!now.has(id)) { known.delete(id); if (k.said && k.name) info(`${k.name} left the canyon`, colorOf(k.color)); }
   }
 
   return {
     order, table,
-    event(n, d) { if (n === 'rcrash' && d.name && once('crash ' + d.name, 8) && once('crash', 1.5)) info(`${d.name} się rozbija`, '#ff4b2e'); if (n === 'lap' && d.time) net.send({ t: 'lap', time: d.time }); order.event(n); },
+    event(n, d) { if (n === 'rcrash' && d.name && once('crash ' + d.name, 8) && once('crash', 1.5)) info(`${d.name} crashed`, '#ff4b2e'); if (n === 'lap' && d.time) net.send({ t: 'lap', time: d.time }); order.event(n); },
     update(dt, t) {
       clock += dt; const room = ctx.room(); if (!room) return; if (!net.ok) known = null;
-      if ((since += dt) > .2) { since = 0; if (net.ok) people(room); order.update(t, room); table.laps = room.laps; if (!hinted && ctx.flying()) { hinted = true; info('T: czat   1–4: reakcje   Tab: rekordy', null, 9); } }
+      if ((since += dt) > .2) { since = 0; if (net.ok) people(room); order.update(t, room); table.laps = room.laps; if (!hinted && ctx.flying()) { hinted = true; info('T: chat   1–4: reactions   Tab: records', null, 9); } }
       if (bubbles.size) { const now = performance.now(), list = ctx.others(), cam = ctx.camera; for (const [id, b] of bubbles) {
         if (now > b.till) { b.e.remove(); bubbles.delete(id); continue; } const p = id === net.id ? (me.dead ? null : me.pos) : list.find(o => o.id === id)?.pos; let on = false;
         if (p) { const d = V.copy(p).distanceTo(cam.position); V.y += 4 + d * .018; V.project(cam); on = V.z < 1 && d > 9 && d < 2500; if (on) b.e.style.transform = `translate(${((V.x * .5 + .5) * innerWidth - 19).toFixed(1)}px,${((-V.y * .5 + .5) * innerHeight - 48).toFixed(1)}px) scale(${Math.min(1, .35 + (now - b.till + 3200) / 260).toFixed(2)})`; } b.e.style.display = on ? '' : 'none';
