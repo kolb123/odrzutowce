@@ -30,7 +30,7 @@ export class Flight {
     const K = this.k, nMax = clamp((v / (46 - 20 * this.sub)) ** 2, 2, 9 - 2 * this.sub) * K.turn, pMax = 3.1 * K.roll; let rollRate; // jak prawdziwy myśliwiec: do 9 g, ok. 180 stopni na sekundę
     // drążek: sprężyna krytycznie tłumiona, więc klawisz daje płynny ruch zamiast skoku
     const spring = (x, vx, to, w) => { const e = Math.exp(-w * dt), d = x - to, c = vx + w * d; return [to + (d + c * dt) * e, (vx - w * c * dt) * e]; };
-    [this.ax, this.vx] = spring(this.ax, this.vx, I.x, Math.abs(I.x) > Math.abs(this.ax) ? 6.5 : 8); [this.ay, this.vy] = spring(this.ay, this.vy, I.y, 7);
+    [this.ax, this.vx] = spring(this.ax, this.vx, I.x, Math.abs(I.x) > Math.abs(this.ax) ? 6.5 : 8); [this.ay, this.vy] = spring(this.ay, this.vy, I.y, I.hold ? 11 : 7);
     if (expert) {
       const want = this.ax * pMax; this.p += (want - this.p) * (1 - Math.exp(-dt * 4)); rollRate = this.p; this.bank = null;
       const nT = this.ay >= 0 ? 1 + this.ay * (nMax - 1) : 1 + this.ay * 4; this.n += (clamp(nT * (Math.abs(this.ay) < .03 ? clamp(u.y, .2, 1) : 1), -3, nMax) - this.n) * (1 - Math.exp(-dt * 4.5)); acc.copy(u).multiplyScalar(this.n * G).addScaledVector(r, I.yaw * 14);
@@ -44,13 +44,14 @@ export class Flight {
         if (this.bank === this.bank && Math.abs(f.y) < .55 && Math.abs(this.ay) < .5) { let d = this.bank - cur; d -= 2 * Math.PI * Math.round(d / (2 * Math.PI)); pw = clamp(d * 5, -1.6, 1.6); } else if (Math.abs(f.y) >= .55) this.bank = NaN; }
       this.p += clamp((pw - this.p) * (1 - Math.exp(-dt * 18)), -A * 1.7 * dt, A * 1.7 * dt); rollRate = this.p;
       // ruch zadany: bez drążka tor jest prosty, a sam przechył daje łagodny skręt; drążek dokłada siłę wzdłuż pionu kabiny
-      const s = Math.sin(cur), pull = this.ay > 0 ? this.ay * (nMax - 1) : this.ay * Math.min(5, nMax * .6), side = Math.abs(u.y), rise = clamp((side - .26) / .48, 0, 1); // w dużym przechyle skręt jest płaski: maszyna nie ucieka w górę ani w dół
+      const s = Math.sin(cur), side = Math.abs(u.y), pull = this.ay * clamp(v * .84, 58, 122) * (I.brake ? 1.18 : 1) * (1 - .38 * clamp((side - .8) / .15, 0, 1)) * K.turn / G, // W i S skręcają tak samo mocno; hamulec i mała prędkość zacieśniają zakręt, a w locie poziomym ruch góra-dół jest spokojniejszy
+        rise = clamp((side - .26) / .48, 0, 1); // w dużym przechyle skręt jest płaski: maszyna nie ucieka w górę ani w dół
       acc.copy(rh).multiplyScalar(s * 11 * (1 - Math.abs(this.ay)) * flat); tmp.copy(u).multiplyScalar(pull * G); tmp.y *= rise; acc.add(tmp);
       const trim = Math.abs(gam) < .32 ? Math.max(1 - Math.abs(this.ay) / .12, 1 - rise) : 0; if (trim > 0) acc.addScaledVector(uh, clamp(-gam * 1.1 * v, -15, 15) * trim); // mały kąt wznoszenia sam wygasa, duży zostaje
       // pomoc przy ziemi: łagodne opadanie zostanie zatrzymane, ale prawdziwe nurkowanie z drążkiem kończy się zderzeniem
       if (!this.cave) { const q0 = v * .9, low = Math.max(0, this.w.height(this.pos.x, this.pos.z), this.w.height(this.pos.x + f.x * q0, this.pos.z + f.z * q0)), sink = Math.max(0, -this.vel.y), need = sink * sink / (2 * Math.max(2, this.pos.y - low - 4)); if (need > 7) acc.y += Math.min(need * 1.1, 44) * (acc.y < -14 ? .25 : 1); }
       let keep = 0; if (!this.cave && !this.over) { const q = T.project(this.pos.x + this.vel.x * 1.4, this.pos.z + this.vel.z * 1.4, this.pro.i, AHEAD, 70), b = Math.sign(q.u); keep = -b * clamp((Math.abs(q.u) - room(q.s, b) + 32) * .8, 0, 26); } this.keep += (keep - this.keep) * (1 - Math.exp(-dt * 4)); acc.addScaledVector(rh, this.keep * (1 - .8 * Math.abs(this.ay)) + I.yaw * 9);
-      acc.y += G; this.n += (clamp(acc.dot(u) / G, -7, nMax) - this.n) * (1 - Math.exp(-dt * 12));
+      acc.y += G; this.n += (clamp(acc.dot(u) / G * .74 + .26, -9, 9.4) - this.n) * (1 - Math.exp(-dt * 12));
     } else {
       // mysz i autopilot: komputer pokładowy jak w prawdziwym myśliwcu: drążek obraca maszynę, a puszczony drążek trzyma przechył bez kiwania.
       // Siła nośna sama dobiera się tak, żeby lot w zakręcie był równy; drążek na siebie w przechyle zacieśnia zakręt.
